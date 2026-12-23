@@ -196,7 +196,7 @@ func main() {
 	if !localIP(ip) || ip.String() != *address || *port < 1 || *port > 65535 {
 		log.Fatal("use a private IPv4 or loopback and valid port")
 	}
-	if (o.Width != 0 && (o.Width < 640 || o.Width > 7680 || o.Width%2 != 0)) || o.FPS < 15 || o.FPS > 60 || o.Mbps < 2 || o.Mbps > 50 || (o.Encoder != "auto" && codecs[o.Encoder] == nil) {
+	if !o.quality().valid() || (o.Encoder != "auto" && codecs[o.Encoder] == nil) {
 		log.Fatal("invalid video options")
 	}
 	if _, err := exec.LookPath("ffmpeg"); err != nil {

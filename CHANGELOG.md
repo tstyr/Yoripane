@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.0-preview.1
+
+- Adjust streaming width, frame rate and bitrate during playback. Remember the settings on the receiver.
+- Package the Windows x64 executables and a self-hostable web receiver without a preset endpoint.
+
 - Add optional HTTPS Home Screen pairing, encrypted signaling, a Windows tray icon, sign-in startup and revocable per-pair input consent.
 
 - Pace RTP timestamps from elapsed time, limit video width to 1280 by default and report optional receiver timings.

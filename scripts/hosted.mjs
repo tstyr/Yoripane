@@ -105,6 +105,21 @@ try {
     );
     console.log("Video", i + 1);
     await client.locator("#tools").click();
+    await client.locator("#quality summary").click();
+    if (!i) {
+      await client.selectOption("#width", "960");
+      await client.selectOption("#fps", "24");
+      await client.locator("#rate").fill("4");
+      await client.click("#apply");
+    }
+    await client.waitForFunction(
+      () =>
+        document.querySelector("#video").videoWidth === 960 &&
+        document.querySelector("#current").textContent.includes("24 fps") &&
+        document.querySelector("#current").textContent.includes("4 Mbps"),
+    );
+    await client.screenshot({ path: "scratch/quality.png" });
+    console.log("Quality 960 / 24 / 4 OK");
     await client.locator("#leave").click();
     await admin.waitForFunction(
       () => document.querySelector("#phase").textContent === "待機中",
