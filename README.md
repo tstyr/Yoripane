@@ -1,5 +1,9 @@
 # Yoripane
 
+[Download the Windows x64 preview](https://github.com/tstyr/Yoripane/releases). Extract the archive and read START-HERE.txt. The optional hosted receiver requires a trusted origin you configure.
+
+During playback, open **••• → 画質設定** to select the capture width, frame rate ceiling and target bitrate. Press **適用** to apply. The receiver remembers successful settings in local browser storage. Switching restarts the encoder briefly while retaining the virtual desktop.
+
 **Give a Windows app its own screen in your tablet browser.** Move a window onto a virtual monitor and view it over your local network.
 
 [日本語](README.ja.md) · [Design decisions](docs/design.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)

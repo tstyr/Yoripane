@@ -1,4 +1,4 @@
-const id = "yoripane-ui-v2";
+const id = "yoripane-ui-v3";
 const ui = [
   "/",
   "/client.js",

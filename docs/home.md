@@ -31,7 +31,7 @@ Omit `-startup` for a manual launch. Keep this executable at a stable path. Star
 1. Click the tray icon to show the private console. Open just the site origin in iPad Safari. Use Share → Add to Home Screen and enable Open as Web App when available. Launch the icon before pairing. Safari also works without installation. See [Apple's iPad guide](https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados).
 2. In the receiver, choose **QR コードを読み取る** and show the PC QR code to the camera. Alternatively type the displayed key. Camera images are processed on the device. Only on a personal, trusted device where storage is allowed, check **この iPad に保存する**. Choose **ペアリングして接続**. Grant local network access if permitted and requested.
 3. The session starts view-only by default. Use **今回だけ入力を許可** on Windows for this connection. **次回からもこの iPad の入力を許可** also allows future touch and keyboard control for this key and address. Input can affect the whole Windows session. Keep it off on shared devices.
-4. Use **••• → Disconnect** to release the screen. Next time, open the icon and choose **接続する**. If storage was cleared or refused, pair again. The cached receiver shell alone cannot establish an offline session.
+4. Use **••• → 切断** to release the screen. Next time, open the icon and choose **接続する**. If storage was cleared or refused, pair again. The cached receiver shell alone cannot establish an offline session.
 
 ## Revoke and remove
 

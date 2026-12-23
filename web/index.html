@@ -144,7 +144,48 @@
           •••
         </button>
         <div id="more" hidden>
-          <output id="stats"></output><button id="full">Full screen</button
+          <output id="stats"></output>
+          <details id="quality">
+            <summary>画質設定</summary>
+            <div id="current">Windows 版を更新してください</div>
+            <fieldset id="adjust" disabled>
+              <label
+                >配信解像度<select id="width">
+                  <option value="854">480p · 軽量</option>
+                  <option value="960">540p</option>
+                  <option value="1280">720p · 標準</option>
+                  <option value="1600">900p</option>
+                  <option value="1920">1080p</option>
+                  <option value="0">元の解像度</option>
+                </select></label
+              >
+              <label
+                >最大 fps<select id="fps">
+                  <option value="15">15 fps</option>
+                  <option value="24">24 fps</option>
+                  <option value="30">30 fps</option>
+                  <option value="45">45 fps</option>
+                  <option value="50">50 fps</option>
+                  <option value="60">60 fps</option>
+                </select></label
+              >
+              <label for="rate">ビットレート<span id="rateLabel"></span></label>
+              <input
+                id="rate"
+                type="range"
+                min="2"
+                max="50"
+                step="1"
+                value="5"
+              />
+              <div class="actions">
+                <button id="standard">標準に戻す</button
+                ><button id="apply">適用</button>
+              </div>
+            </fieldset>
+            <div id="feedback" role="status"></div>
+          </details>
+          <button id="full">Full screen</button
           ><button id="keys">Keyboard</button
           ><button id="leave">Disconnect</button>
         </div>

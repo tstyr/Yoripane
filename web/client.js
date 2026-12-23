@@ -162,6 +162,78 @@ if ("serviceWorker" in navigator && isSecureContext)
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 
 let report = false;
+const preference = "yoripane.video.v1";
+let pendingVideo;
+function setQuality(q) {
+  for (const name of ["width", "fps"]) {
+    const el = $(name);
+    if (!Array.from(el.options).some((o) => Number(o.value) === q[name]))
+      el.add(new Option(q[name] + (name === "fps" ? " fps" : " px"), q[name]));
+    el.value = q[name];
+  }
+  $("rate").value = q.mbps;
+  $("rateLabel").textContent = $("rate").value + " Mbps";
+}
+$("rate").oninput = () => {
+  $("rateLabel").textContent = $("rate").value + " Mbps";
+};
+$("standard").onclick = () => setQuality({ width: 1280, fps: 60, mbps: 5 });
+function applyQuality() {
+  const q = {
+    width: Number($("width").value),
+    fps: Number($("fps").value),
+    mbps: Number($("rate").value),
+  };
+  $("adjust").disabled = true;
+  $("feedback").textContent = "映像を切り替えています…";
+  send("video:" + JSON.stringify(q));
+  clearTimeout(pendingVideo);
+  pendingVideo = setTimeout(() => {
+    $("adjust").disabled = false;
+    $("feedback").textContent = "応答がありません。再度お試しください。";
+  }, 35000);
+}
+$("apply").onclick = applyQuality;
+function qualityResponse(data) {
+  clearTimeout(pendingVideo);
+  $("adjust").disabled = false;
+  if (data === "rejected") {
+    $("feedback").textContent = "少し待ってから再度お試しください。";
+    return;
+  }
+  const q = JSON.parse(data);
+  setQuality(q);
+  $("current").textContent =
+    q.W + " × " + q.H + "  ·  " + q.fps + " fps  ·  " + q.mbps + " Mbps";
+  $("feedback").textContent = "配信幅を指定します。元の画面サイズが上限です。";
+  const { width, fps, mbps } = q;
+  try {
+    if (q.status === "ready") {
+      const saved = JSON.parse(localStorage.getItem(preference));
+      if (
+        saved &&
+        [saved.width, saved.fps, saved.mbps].every(Number.isInteger) &&
+        (saved.width !== width || saved.fps !== fps || saved.mbps !== mbps)
+      ) {
+        setQuality(saved);
+        applyQuality();
+      }
+    } else if (q.status === "applied") {
+      $("feedback").textContent = "適用しました。";
+      localStorage.setItem(preference, JSON.stringify({ width, fps, mbps }));
+      $("feedback").textContent = "適用しました。次回もこの設定を使います。";
+    } else {
+      $("feedback").textContent = "切り替えに失敗し、前の設定に戻しました。";
+      localStorage.removeItem(preference);
+    }
+  } catch {}
+}
+if (hosted) {
+  $("full").textContent = "全画面";
+  $("keys").textContent = "キーボード";
+  $("leave").textContent = "切断";
+}
+
 let pulse = 0,
   ack = 0,
   prior = null;
@@ -177,6 +249,10 @@ function send(data) {
     dc.send(typeof data === "string" ? data : JSON.stringify(data));
 }
 function cleanup() {
+  clearTimeout(pendingVideo);
+  $("adjust").disabled = true;
+  $("feedback").textContent = "";
+  $("current").textContent = "新しい Windows 版が必要です";
   release();
   clearTimeout(timer);
   clearInterval(heartbeat);
@@ -226,6 +302,9 @@ async function connect(key) {
     if (pc === peer) retry();
   };
   channel.onmessage = (e) => {
+    if (pc !== peer) return;
+    if (typeof e.data === "string" && e.data.startsWith("video:"))
+      return qualityResponse(e.data.slice(6));
     if (e.data === "ack" && pulse) {
       ack = performance.now() - pulse;
       pulse = 0;
@@ -354,6 +433,7 @@ window.addEventListener("keydown", (e) => {
     e.ctrlKey ||
     e.altKey ||
     e.isComposing ||
+    e.target.closest?.("#more") ||
     e.target.tagName === "BUTTON"
   )
     return;

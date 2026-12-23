@@ -242,13 +242,95 @@ nav button,
   padding: 8px;
   flex-direction: column;
 }
+#more {
+  width: min(310px, calc(100vw - 32px));
+  max-height: calc(
+    100dvh - 90px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: block;
+}
 #more output {
+  display: block;
+  white-space: pre-line;
+
   font: 13px monospace;
   color: #abe8dd;
   padding: 10px;
 }
 #more button:hover {
   background: #345456;
+}
+#quality {
+  margin: 4px;
+  background: #284548;
+  border-radius: 12px;
+  padding: 0 12px;
+}
+#quality summary {
+  padding: 14px 0;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: bold;
+}
+#current,
+#feedback {
+  font-size: 13px;
+  color: #b9f5e7;
+  padding-bottom: 10px;
+}
+#adjust {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+#adjust label,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: white;
+  font-size: 14px;
+  margin: 8px 0;
+}
+#adjust select {
+  border: 1px solid #608184;
+  background: #193638;
+  color: white;
+  font-size: 16px;
+  min-height: 42px;
+  border-radius: 9px;
+  padding: 4px;
+  width: 145px;
+}
+#rate {
+  padding: 0;
+  margin: 0;
+  accent-color: #74e5c9;
+  touch-action: pan-y;
+}
+#rateLabel {
+  font-weight: bold;
+  color: #9ff5e0;
+}
+#adjust button {
+  padding: 8px;
+  border-radius: 10px;
+}
+#adjust #apply {
+  background: #7be1c6;
+  color: #103735;
+}
+#more > button {
+  min-height: 42px;
+  padding: 10px;
+  background: transparent;
+}
+#more #leave {
+  color: #ffc5bc;
 }
 #typing {
   position: fixed;

@@ -52,6 +52,10 @@ type connection struct {
 	frames, bytes atomic.Uint64
 	input         controls
 	encoder       string
+	video         options
+	control       atomic.Pointer[webrtc.DataChannel]
+	changes       chan quality
+	changing      atomic.Bool
 }
 
 func token() string          { var b [32]byte; _, _ = rand.Read(b[:]); return hex.EncodeToString(b[:]) }
@@ -94,6 +98,11 @@ func (h *host) status() state {
 			s.Problem = msg
 		}
 		s.Encoder = c.encoder
+		if c.encoder != "" && h.display != nil {
+			w, height := c.video.size(h.display.screen)
+			s.Size = fmt.Sprintf("%d × %d", w, height)
+			s.FPS, s.Mbps = c.video.FPS, c.video.Mbps
+		}
 		s.Frames = c.frames.Load()
 		s.Bytes = c.bytes.Load()
 		if s.Frames > 0 {
@@ -175,7 +184,8 @@ func (h *host) connectLocked(key, ip string, local net.IP, offer webrtc.SessionD
 			stop()
 		}
 	}()
-	c := &connection{pc: pc, ctx: ctx, stop: stop, done: make(chan struct{})}
+	c := &connection{changes: make(chan quality, 1), pc: pc, ctx: ctx, stop: stop, done: make(chan struct{})}
+	c.changing.Store(true)
 	opened := make(chan struct{}, 1)
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
 		switch s {
@@ -184,8 +194,9 @@ func (h *host) connectLocked(key, ip string, local net.IP, offer webrtc.SessionD
 		}
 	})
 	var lastReport atomic.Int64
+	var lastChange atomic.Int64
 	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
-		if dc.Label() != "control-v1" {
+		if dc.Label() != "control-v1" || !c.control.CompareAndSwap(nil, dc) {
 			_ = dc.Close()
 			return
 		}
@@ -199,6 +210,20 @@ func (h *host) connectLocked(key, ip string, local net.IP, offer webrtc.SessionD
 		dc.OnClose(stop)
 		dc.OnMessage(func(m webrtc.DataChannelMessage) {
 			if !m.IsString || len(m.Data) > 512 || ctx.Err() != nil {
+				return
+			}
+			if len(m.Data) >= 6 && string(m.Data[:6]) == "video:" {
+				var q quality
+				now := time.Now().UnixMilli()
+				if json.Unmarshal(m.Data[6:], &q) != nil || !q.valid() || now-lastChange.Load() < 1000 || !c.changing.CompareAndSwap(false, true) {
+					_ = dc.SendText("video:rejected")
+					return
+				}
+				lastChange.Store(now)
+				select {
+				case c.changes <- q:
+				case <-ctx.Done():
+				}
 				return
 			}
 			switch string(m.Data) {
@@ -355,7 +380,7 @@ func (h *host) run(c *connection, track *webrtc.TrackLocalStaticRTP, opened <-ch
 		}
 	}()
 	var clock videoClock
-	err := o.stream(c.ctx, l.screen, func(m media.Sample) error {
+	err := h.streamVideo(c, l.screen, o, func(m media.Sample) error {
 		if c.ctx.Err() != nil {
 			return c.ctx.Err()
 		}
@@ -367,7 +392,7 @@ func (h *host) run(c *connection, track *webrtc.TrackLocalStaticRTP, opened <-ch
 		c.frames.Add(1)
 		c.bytes.Add(uint64(len(m.Data)))
 		return nil
-	}, func(enc string) { h.mu.Lock(); c.encoder = enc; h.mu.Unlock() })
+	})
 	if c.ctx.Err() == nil {
 		log.Printf("video stopped: %v", err)
 		c.quit.Store(true)
