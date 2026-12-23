@@ -35,3 +35,5 @@ jobs:
       - run: npm audit --audit-level=high
       - run: node --check web/client.js
       - run: node --check web/host.js
+      - run: node --check cloud/relay.mjs
+      - run: ./scripts/site.ps1

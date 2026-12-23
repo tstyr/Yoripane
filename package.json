@@ -1,1 +1,1 @@
-{"name":"yoripane-checks","private":true,"type":"module","scripts":{"format":"prettier --write web scripts/*.mjs","check":"prettier --check web scripts/*.mjs","smoke":"node scripts/smoke.mjs"},"devDependencies":{"playwright-core":"1.66.1","prettier":"3.10.3"}}
+{"name":"yoripane-checks","private":true,"type":"module","scripts":{"format":"prettier --write web scripts/*.mjs cloud/*.mjs","check":"prettier --check web scripts/*.mjs cloud/*.mjs","smoke":"node scripts/smoke.mjs"},"devDependencies":{"playwright-core":"1.66.1","prettier":"3.10.3"},"dependencies":{"jsqr":"1.4.0"}}

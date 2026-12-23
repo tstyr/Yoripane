@@ -23,12 +23,14 @@ import (
 const grace = 12 * time.Second
 
 type state struct {
+	Remote, Online                                 bool
 	Code, Peer, Phase, Encoder, Size, URL, Problem string
-	Input, Demo, MouseTouch                        bool
+	Input, Demo, MouseTouch, RememberInput         bool
 	FPS, Mbps                                      int
 	Frames, Bytes                                  uint64
 }
 type host struct {
+	link                             *link
 	mu                               sync.Mutex
 	opts                             options
 	ip                               net.IP
@@ -71,6 +73,12 @@ func (h *host) status() state {
 		h.rotate()
 	}
 	s := state{Code: h.code, Peer: h.peer, Phase: "Ready", URL: h.url, Problem: h.problem, Demo: h.opts.Demo, MouseTouch: h.opts.MouseTouch, FPS: h.opts.FPS, Mbps: h.opts.Mbps}
+	if h.link != nil {
+		s.Remote = true
+		s.Online = h.link.connected
+		s.RememberInput = h.link.rememberInput
+		s.Code = h.link.code()
+	}
 	if h.ticket != "" {
 		s.Phase = "Reconnecting"
 		s.Code = ""
@@ -135,13 +143,16 @@ func (h *host) authorize(key, ip string) bool {
 func (h *host) connect(key, ip string, offer webrtc.SessionDescription) (webrtc.SessionDescription, string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.connectLocked(key, ip, h.ip, offer)
+}
+func (h *host) connectLocked(key, ip string, local net.IP, offer webrtc.SessionDescription) (webrtc.SessionDescription, string, error) {
 	if h.stopping || !h.authorize(key, ip) || h.active != nil || offer.Type != webrtc.SDPTypeOffer {
 		return webrtc.SessionDescription{}, "", errors.New("denied")
 	}
 	var se webrtc.SettingEngine
 	se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
-	se.SetIncludeLoopbackCandidate(h.ip.IsLoopback())
-	se.SetIPFilter(func(a net.IP) bool { return a.Equal(h.ip) })
+	se.SetIncludeLoopbackCandidate(local.IsLoopback())
+	se.SetIPFilter(func(a net.IP) bool { return a.Equal(local) })
 	se.SetRemoteIPFilter(func(a net.IP) bool { return a.Equal(net.ParseIP(ip)) })
 	se.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
 	se.SetLite(true)
@@ -310,6 +321,9 @@ func (h *host) run(c *connection, track *webrtc.TrackLocalStaticRTP, opened <-ch
 	}
 	l := h.display
 	c.input.setScreen(l.screen)
+	if h.link != nil && h.link.rememberInput && !h.opts.Demo {
+		c.input.allow(true)
+	}
 	o := h.opts
 	h.mu.Unlock()
 	go func() {

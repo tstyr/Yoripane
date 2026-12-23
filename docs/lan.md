@@ -1,4 +1,6 @@
-# LAN setup
+# Direct LAN setup
+
+For hosted pairing without certificate installation, use [the Home Screen guide](home.md). The certificate and TCP instructions below apply only to direct mode.
 
 Use a private network under your control. Give the PC and tablet stable private IPv4 addresses. Run the host without administrator rights. Keep management URLs on the PC. The receiver must see a valid TLS chain with an IP subject alternative name matching the PC address. Do not bypass warnings.
 

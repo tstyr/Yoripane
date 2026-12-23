@@ -342,6 +342,7 @@ func acquire() (lease, error) {
 		return lease{}, e
 	}
 	cmd := exec.Command(exe, "-guard")
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
 	cmd.Stderr = os.Stderr
 	input, e := cmd.StdinPipe()
 	if e != nil {

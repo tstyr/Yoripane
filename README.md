@@ -25,7 +25,7 @@ The host opens a local management page. Open [the receiver](http://127.0.0.1:481
 
 1. Use a trusted, signed installation of [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) exposing one **MTT1337** monitor. In Windows Display settings leave that virtual monitor disconnected. Keep your physical monitor active. Avoid other software controlling the same target.
 2. Run `.\scratch\Yoripane.exe -list`. Look for `active=false MTT=true`. Optional `-probe-display` briefly activates and restores it. Start the host without `-demo` for local verification.
-3. For a tablet follow [LAN setup](docs/lan.md). Scan the QR or enter the code. Move a window onto the new desktop using Windows display settings to check its position. The host shows sent FPS and bitrate. Receiver controls include full screen, a keyboard field and WebRTC statistics.
+3. For a tablet choose [direct LAN setup](docs/lan.md) or the [Home Screen receiver and Windows tray](docs/home.md). Scan the QR or enter the code. Move a window onto the new desktop using Windows display settings to check its position. The host shows sent FPS and bitrate. Receiver controls include full screen, a keyboard field and WebRTC statistics.
 4. Input starts off. **Allow input** sends fingers as Windows touch contacts. Try one-finger scrolling or two-finger zoom in a touch-aware app. Windows may translate touches into clicks for older software. The receiver also supports a physical mouse and limited text and navigation keys. Use only with a trusted device. Disconnect from either side. A dropped session holds the screen for 12 seconds after loss is detected.
 
 ## Video controls
@@ -45,7 +45,7 @@ The default profile keeps the Windows workspace at its original size and reduces
 
 ## Architecture and validation
 
-An independent Windows guard temporarily attaches the dormant display. FFmpeg captures the selected HMONITOR, then Pion sends H.264 over WebRTC. A control data channel handles input. A separate loopback console manages access. No relay or external service is required at runtime.
+An independent Windows guard temporarily attaches the dormant display. FFmpeg captures the selected HMONITOR, then Pion sends H.264 over WebRTC. A control data channel handles input. A separate loopback console manages access. Direct mode runs offline. Optional hosted pairing uses a trusted HTTPS receiver and a WebSocket relay for encrypted signaling. Media and controls still travel directly over the LAN.
 
 ```powershell
 go test .
@@ -63,6 +63,6 @@ The smoke test uses installed Chrome, FFmpeg and the built executable. Use `npm 
 - Expand Safari and Chrome testing on physical tablets, perform long runs, measure latency and address intermittent stalls.
 - Improve GPU transfer, frame timing and bitrate adaptation. Test additional GPU vendors.
 - Support per-session display creation, mode selection, DPI and rotation changes and a signed installation flow. Today Windows supplies the existing mode, the browser fits the video and topology changes can end a session.
-- Improve Windows controls, accessibility and keyboard handling. There is no tray agent or automatic firewall configuration.
+- Improve Windows controls, accessibility and keyboard handling. Firewall configuration remains manual.
 
 Original code and illustration are [MIT licensed](LICENSE). FFmpeg and driver binaries are separate. See [licensing notes](docs/design.md) before redistribution.
