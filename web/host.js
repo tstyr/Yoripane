@@ -25,7 +25,9 @@ async function update(op = "status") {
     $("hint").textContent = ready
       ? "Scan with your tablet, or open this address and enter the pairing code."
       : s.Input
-        ? "Remote input is enabled."
+        ? s.MouseTouch
+          ? "Mouse emulation enabled."
+          : "Windows touch enabled. Use one or more fingers."
         : "View only. You can end the session here.";
     $("details").hidden = $("qr").hidden = !ready;
     $("controls").hidden = !live || s.Demo;

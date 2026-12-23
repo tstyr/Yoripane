@@ -23,7 +23,7 @@ const grace = 12 * time.Second
 
 type state struct {
 	Code, Peer, Phase, Encoder, Size, URL, Problem string
-	Input, Demo                                    bool
+	Input, Demo, MouseTouch                        bool
 	FPS, Mbps                                      int
 	Frames, Bytes                                  uint64
 }
@@ -69,7 +69,7 @@ func (h *host) status() state {
 	if h.ticket == "" && time.Now().After(h.expiry) {
 		h.rotate()
 	}
-	s := state{Code: h.code, Peer: h.peer, Phase: "Ready", URL: h.url, Problem: h.problem, Demo: h.opts.Demo, FPS: h.opts.FPS, Mbps: h.opts.Mbps}
+	s := state{Code: h.code, Peer: h.peer, Phase: "Ready", URL: h.url, Problem: h.problem, Demo: h.opts.Demo, MouseTouch: h.opts.MouseTouch, FPS: h.opts.FPS, Mbps: h.opts.Mbps}
 	if h.ticket != "" {
 		s.Phase = "Reconnecting"
 		s.Code = ""
@@ -80,6 +80,9 @@ func (h *host) status() state {
 	if c := h.active; c != nil {
 		s.Phase = "Connecting"
 		s.Input = c.input.enabled()
+		if msg := c.input.problem(); msg != "" {
+			s.Problem = msg
+		}
 		s.Encoder = c.encoder
 		s.Frames = c.frames.Load()
 		s.Bytes = c.bytes.Load()
