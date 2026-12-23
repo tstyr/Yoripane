@@ -1,6 +1,17 @@
 # Yoripane
 
-[Download the Windows x64 preview](https://github.com/tstyr/Yoripane/releases). Extract the archive and read START-HERE.txt. The optional hosted receiver requires a trusted origin you configure.
+**[Windows 11 x64 セットアップ](https://github.com/tstyr/Yoripane/releases/download/v0.2.0-preview.1/Yoripane-0.2.0-preview.1-Setup-x64.exe)**　[日本語の使い方・トラブル対処](README.ja.md)
+
+初回は配布元から受け取った受信サイトの URL を入力します。FFmpeg と未導入の仮想ディスプレイドライバーをセットアップが準備します。PC に表示された QR を iPad で読み取ると接続できます。IP 入力は不要です。
+
+## Quick start for iPad
+
+1. Obtain the trusted Yoripane receiver **site URL** from your distributor, or [deploy one](docs/home.md). This build has no default service. Connect both devices to a trusted LAN with internet access.
+2. Quit older copies. Download the [Windows 11 x64 installer](https://github.com/tstyr/Yoripane/releases/tag/v0.2.0-preview.1). This unsigned development preview requires administrator access during setup. Enter your HTTPS origin once. Setup downloads FFmpeg, adds a missing MTT virtual display adapter and configures a local-subnet UDP rule. See [setup details](docs/installer.md).
+3. Launch Yoripane from Start. Scan the QR **inside the PC page** with the iPad camera, then tap **ペアリングして接続**. The address bar on Windows is a private console for that PC. No IP entry, certificate profile or command line is needed.
+4. Move a window with Windows + Shift + Arrow. Input starts disabled. Grant it from the PC only for a trusted tablet. Choose **••• → 切断** to disconnect.
+
+For Home Screen use, add the site in Safari, launch the installed app and scan the QR inside it. Save a key only on your own device. Right-click the tray icon for **Start at sign-in**.
 
 During playback, open **••• → 画質設定** to select the capture width, frame rate ceiling and target bitrate. Press **適用** to apply. The receiver remembers successful settings in local browser storage. Switching restarts the encoder briefly while retaining the virtual desktop.
 
@@ -10,9 +21,9 @@ During playback, open **••• → 画質設定** to select the capture width
 
 ![Yoripane receiver pairing screen captured in Chrome](docs/receiver.png)
 
-**Developer preview for Windows 11 x64.** Tested with a real 1920 × 1080 virtual output and Chrome on the same PC. A user confirmed a moving test window on a physical iPad over Wi-Fi. A Windows test window also registered two simultaneous touches from the iPad. Broad compatibility and 2360 × 1640 at 60 fps remain validation targets. The monitor driver must be installed separately. Do not use around sensitive content.
+**Developer preview for Windows 11 x64.** Tested with a real 1920 × 1080 virtual output and Chrome on the same PC. A user confirmed a moving test window on a physical iPad over Wi-Fi. A Windows test window also registered two simultaneous touches from the iPad. Broad compatibility and 2360 × 1640 at 60 fps remain validation targets. Source builds require a separate driver installation. Do not use around sensitive content.
 
-## Try it locally
+## Developer demo on the PC only
 
 Install Go matching go.mod, and a recent FFmpeg build on PATH with H.264 encoding. For real displays, verify `ffmpeg -h filter=gfxcapture` lists `hmonitor`. In a standard PowerShell window at the repository root run
 
@@ -67,6 +78,6 @@ The smoke test uses installed Chrome, FFmpeg and the built executable. Use `npm 
 - Expand Safari and Chrome testing on physical tablets, perform long runs, measure latency and address intermittent stalls.
 - Improve GPU transfer, frame timing and bitrate adaptation. Test additional GPU vendors.
 - Support per-session display creation, mode selection, DPI and rotation changes and a signed installation flow. Today Windows supplies the existing mode, the browser fits the video and topology changes can end a session.
-- Improve Windows controls, accessibility and keyboard handling. Firewall configuration remains manual.
+- Improve Windows controls, accessibility and keyboard handling. The command-line build leaves firewall configuration to the operator.
 
 Original code and illustration are [MIT licensed](LICENSE). FFmpeg and driver binaries are separate. See [licensing notes](docs/design.md) before redistribution.

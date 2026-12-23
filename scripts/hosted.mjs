@@ -13,7 +13,7 @@ const host = spawn(
     "-site",
     url,
     "-peer",
-    "127.0.0.1",
+    process.env.YORIPANE_AUTO === "1" ? "auto" : "127.0.0.1",
     "-demo",
     "-no-open",
     "-encoder",

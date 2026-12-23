@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.2.0-preview.1
+
+- Add a Windows x64 installer with verified dependency downloads, setup-time virtual display provisioning and a scoped firewall exception.
+- Enter the hosted receiver origin once. Connect on a private LAN through the QR code without entering IP addresses. Preserve explicitly pinned peers for manual installations.
+
 ## 0.1.0-preview.1
 
 - Adjust streaming width, frame rate and bitrate during playback. Remember the settings on the receiver.
