@@ -139,10 +139,25 @@
     </section>
     <section hidden id="live">
       <video id="video" autoplay muted playsinline></video>
+      <p id="toast" role="status" hidden></p>
       <nav>
-        <button id="tools" aria-label="Display controls" aria-expanded="false">
-          •••
-        </button>
+        <div class="quick">
+          <button id="keys" aria-label="Keyboard" aria-expanded="false">
+            <svg viewBox="0 0 24 18" width="24" aria-hidden="true">
+              <rect x="1" y="1" width="22" height="16" rx="3" />
+              <path
+                d="M5 6h1M9 6h1M14 6h1M18 6h1M5 9h1M9 9h1M14 9h1M18 9h1M8 13h8"
+              />
+            </svg>
+          </button>
+          <button
+            id="tools"
+            aria-label="Display controls"
+            aria-expanded="false"
+          >
+            •••
+          </button>
+        </div>
         <div id="more" hidden>
           <output id="stats"></output>
           <details id="quality">
@@ -186,17 +201,41 @@
             <div id="feedback" role="status"></div>
           </details>
           <button id="full">Full screen</button
-          ><button id="keys">Keyboard</button
           ><button id="leave">Disconnect</button>
         </div>
       </nav>
-      <input
-        id="typing"
-        autocomplete="off"
-        aria-label="Type on PC"
-        placeholder="Type on PC"
-        hidden
-      />
+      <div id="keyboard" hidden>
+        <div id="extra" role="toolbar" aria-label="PC keys">
+          <button data-key="Escape">Esc</button>
+          <button data-key="Tab">Tab</button>
+          <button data-mod="c" aria-pressed="false">Ctrl</button>
+          <button data-mod="s" aria-pressed="false">Shift</button>
+          <button data-mod="a" aria-pressed="false">Alt</button>
+          <button data-key="ArrowLeft" aria-label="Left">←</button>
+          <button data-key="ArrowUp" aria-label="Up">↑</button>
+          <button data-key="ArrowDown" aria-label="Down">↓</button>
+          <button data-key="ArrowRight" aria-label="Right">→</button>
+          <button data-key="Home" class="new">Home</button>
+          <button data-key="End" class="new">End</button>
+          <button data-key="Backspace" aria-label="Backspace">⌫</button>
+          <button data-key="Delete" class="new">Del</button>
+          <button data-key="Enter" aria-label="Enter">⏎</button>
+        </div>
+        <div class="entry">
+          <button id="pan" aria-label="Move the picture">⇅</button>
+          <input
+            id="typing"
+            type="text"
+            autocomplete="off"
+            autocapitalize="none"
+            autocorrect="off"
+            spellcheck="false"
+            enterkeyhint="enter"
+            aria-label="Type on PC"
+          />
+          <button id="hideKeys" aria-label="Close keyboard">✕</button>
+        </div>
+      </div>
     </section>
     <script src="/client.js" type="module"></script>
   </body>

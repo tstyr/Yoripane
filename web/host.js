@@ -53,6 +53,40 @@ async function update(op = "status") {
       s.Mbps +
       " Mbps";
     $("problem").textContent = s.Problem;
+    for (const id of ["guide", "trouble", "warning"])
+      $(id).hidden = !s.LAN || !ready;
+    if (s.LAN) {
+      $("network").textContent = "同じ Wi-Fi の中だけで通信します";
+      $("source").textContent = s.Demo ? "テスト映像" : "";
+      $("allow").textContent = s.Input ? "入力を停止" : "入力を許可";
+      $("stop").textContent = ready ? "番号を作り直す" : "切断";
+      $("stop").hidden = !ready && s.Phase === "Ready";
+      $("phase").textContent = live
+        ? "接続中"
+        : ready
+          ? "待機中"
+          : s.Phase === "Ready"
+            ? "ネットワーク未接続"
+            : "接続しています";
+      $("title").textContent = live
+        ? "iPad に表示しています"
+        : ready
+          ? "iPad とつなぐ"
+          : s.Phase === "Ready"
+            ? "Wi-Fi を確認してください"
+            : "接続しています…";
+      $("hint").textContent = !live
+        ? ""
+        : s.Input
+          ? "iPad のタッチとキーボードで操作できます。"
+          : "いまは表示だけです。iPad から操作するには、下のボタンを押してください。";
+      $("device").textContent = live ? "接続先 " + s.Peer : "";
+      $("mode").textContent = ready
+        ? "番号は 5 分ごとに変わります"
+        : live
+          ? s.Size
+          : "";
+    }
     if (s.Remote && ready && !s.Online) {
       if (!offlineSince) offlineSince = Date.now();
       if (Date.now() - offlineSince > 9000)

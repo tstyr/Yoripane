@@ -54,7 +54,7 @@ export default {
   fetch(r, env) {
     const url = new URL(r.url);
     if (["/", "/client.js", "/style.css", "/sw.js"].includes(url.pathname)) {
-      url.search = "?ui=video-1";
+      url.search = "?ui=keyboard-1";
       return env.ASSETS.fetch(new Request(url, r));
     }
     const match = /^\/ws\/([a-f0-9]{64})\/(host|pad)$/.exec(url.pathname);

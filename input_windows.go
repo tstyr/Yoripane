@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"sync"
 	"time"
-	"unicode/utf16"
 	"unsafe"
 )
 
@@ -15,11 +14,14 @@ type controls struct {
 	fingers       contacts
 	timeout       *time.Timer
 	failure       string
+	cursor        cursorKeeper
+	notify        func(string)
 }
 type event struct {
-	Kind, Text  string
-	Points      [][]uint16
-	X, Y, Delta float64
+	Kind, Text, Mods string
+	Points           [][]uint16
+	X, Y, Delta      float64
+	Touch            bool // a finger or pen in mouse emulation mode
 }
 
 var sendInput = user.NewProc("SendInput")
@@ -46,18 +48,23 @@ func mouse(x, y int32, data, flags uint32) bool {
 	n, _, _ := sendInput.Call(1, uintptr(unsafe.Pointer(&m)), unsafe.Sizeof(m))
 	return n == 1
 }
-func key(vk, scan uint16, flags uint32) {
-	k := [2]keyInput{{Type: 1, VK: vk, Scan: scan, Flags: flags}, {Type: 1, VK: vk, Scan: scan, Flags: flags | 2}}
-	sendInput.Call(2, uintptr(unsafe.Pointer(&k[0])), unsafe.Sizeof(k[0]))
-}
 func (c *controls) setScreen(s screen) { c.mu.Lock(); defer c.mu.Unlock(); c.target = s }
 func (c *controls) enabled() bool      { c.mu.Lock(); defer c.mu.Unlock(); return c.allowed }
+
+// listen reports permission changes and undelivered typing to the receiver.
+func (c *controls) listen(f func(string)) { c.mu.Lock(); defer c.mu.Unlock(); c.notify = f }
+func (c *controls) tell(message string) {
+	if c.notify != nil {
+		c.notify(message)
+	}
+}
 func (c *controls) release() {
 	c.clearTouch()
 	if c.held {
 		mouse(0, 0, 0, 4)
 		c.held = false
 	}
+	c.parkCursor()
 }
 func (c *controls) allow(on bool) {
 	c.mu.Lock()
@@ -66,9 +73,13 @@ func (c *controls) allow(on bool) {
 		c.failure = ""
 	}
 	c.allowed = on && c.target.Handle != 0
-	if !c.allowed {
-		c.release()
+	if c.allowed {
+		c.tell("input:on")
+		return
 	}
+	c.release()
+	c.cursor.restore(c.target) // The screen may disappear next, so do not wait.
+	c.tell("input:off")
 }
 func metric(i uintptr) int32 { v, _, _ := metrics.Call(i); return int32(v) }
 func coord(p float64, origin, size, start, extent int32) int32 {
@@ -93,6 +104,7 @@ func (c *controls) handle(raw []byte) {
 	if check, err := monitor(s.Name); err != nil || s != check {
 		c.allowed = false
 		c.release()
+		c.tell("input:off")
 		return
 	}
 	switch e.Kind {
@@ -102,24 +114,20 @@ func (c *controls) handle(raw []byte) {
 		w, _, _ := foreground.Call()
 		h, _, _ := windowMonitor.Call(w, 0)
 		if h != s.Handle {
+			c.tell("input:elsewhere")
 			return
 		}
-		if e.Kind == "text" && len(e.Text) <= 64 {
-			for _, r := range utf16.Encode([]rune(e.Text)) {
-				if r >= 32 {
-					key(0, r, 4)
-				}
-			}
-		}
-		if e.Kind == "key" {
-			vk := map[string]uint16{"Enter": 13, "Backspace": 8, "Tab": 9, "ArrowLeft": 37, "ArrowRight": 39, "ArrowDown": 40, "ArrowUp": 38, "Escape": 27}[e.Text]
-			if vk != 0 {
-				key(vk, 0, 0)
-			}
+		if e.Kind == "text" {
+			press(typed(e.Text))
+		} else {
+			press(chord(e.Text, e.Mods))
 		}
 	case "move", "down", "up", "wheel":
 		if e.X < 0 || e.X > 1 || e.Y < 0 || e.Y > 1 {
 			return
+		}
+		if e.Touch {
+			c.cursor.begin(s)
 		}
 		x := coord(e.X, s.X, s.W, metric(76), metric(78))
 		y := coord(e.Y, s.Y, s.H, metric(77), metric(79))
@@ -144,6 +152,9 @@ func (c *controls) handle(raw []byte) {
 				}
 				mouse(0, 0, uint32(d), 0x800)
 			}
+		}
+		if e.Touch && !c.held {
+			c.parkCursor()
 		}
 	}
 }

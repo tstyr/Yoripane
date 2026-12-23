@@ -261,7 +261,7 @@ func (h *host) listenLink(ctx context.Context, site, endpoint string, key []byte
 		if e != nil {
 			continue
 		}
-		plain, _ := json.Marshal(map[string]any{"answer": answer, "ticket": ticket, "nativeTouch": !h.opts.MouseTouch, "diagnostics": h.opts.Diagnostics})
+		plain, _ := json.Marshal(h.reply(answer, ticket))
 		sealed, e := seal(key, "answer/"+nonce, plain)
 		if e != nil || send(sealed) != nil {
 			return
