@@ -6,7 +6,7 @@
 
 ## Quick start for iPad
 
-1. Download and open the [Windows 11 x64 installer](https://github.com/tstyr/Yoripane/releases/tag/v0.3.0-preview.1). This development preview is unsigned, so Windows SmartScreen shows a warning. It needs administrator access once. Keep **かんたん接続 (easy connection)** selected. Setup downloads FFmpeg, adds a missing MTT virtual display adapter and opens two scoped firewall rules. See [setup details](docs/installer.md).
+1. Download and open the [Windows 11 x64 installer](https://github.com/tstyr/Yoripane/releases/tag/v0.3.0-preview.1). This development preview is unsigned, so Windows SmartScreen shows a warning. It needs administrator access once. Keep **かんたん接続 (easy connection)** selected. When Windows asks about device software from SignPath Foundation, the publisher of the virtual display driver, choose Install. Setup downloads FFmpeg, adds a missing MTT virtual display adapter and opens two scoped firewall rules. See [setup details](docs/installer.md).
 2. Launch Yoripane from Start and scan the QR with the iPad camera on the same Wi-Fi. It connects by itself. No site, certificate, IP entry or command line is needed.
 3. Move a window with Windows + Shift + Arrow. Input starts disabled. Choose **入力を許可** on the PC only for a trusted tablet. Choose **••• → 切断** to disconnect.
 

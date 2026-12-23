@@ -30,10 +30,6 @@ jobs:
     needs: build
     runs-on: windows-latest
     timeout-minutes: 15
-    continue-on-error: ${{ !matrix.accept }}
-    strategy:
-      matrix:
-        accept: [true, false]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,22 +37,28 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@v8
         with:
           name: setup
           path: scratch
       - run: go build -trimpath -o scratch/Yoripane.exe .
-      - run: ./scripts/setup-check.ps1 -Setup (Get-Item scratch/Yoripane-*-Setup-x64.exe).FullName -Disposable -AcceptPublisher:$${{ matrix.accept }}
+      - run: ./scripts/setup-check.ps1 -Setup (Get-Item scratch/Yoripane-*-Setup-x64.exe).FullName -Disposable -AcceptPublisher -Device
       - name: Pictures of the setup pages
         if: always()
         run: ./scripts/setup-picture.ps1 -Setup (Get-Item scratch/Yoripane-*-Setup-x64.exe).FullName
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: setup-review-${{ matrix.accept }}
+          name: setup-review
           path: |
             scratch/setup.log
             scratch/setup-*.png
+            scratch/device*.png
   desktop:
     runs-on: windows-latest
     timeout-minutes: 15

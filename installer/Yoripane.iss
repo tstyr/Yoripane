@@ -148,7 +148,7 @@ begin
   Result := True;
   if (Page = wpSelectTasks) and not WizardIsTaskSelected('publicnet') and OnPublicNetwork then
     if SuppressibleMsgBox('今つながっているネットワークは、Windows で「パブリック」に設定されています。このままでは iPad からつながりません。'+#13#10+#13#10+
-      'ここは自宅など、信頼できるネットワークですか？'+#13#10+'（カフェや駅などの Wi-Fi では「いいえ」を選んでください）',mbConfirmation,MB_YESNO,IDNO) = IDYES then
+      'ここは自宅など、信頼できるネットワークですか？'+#13#10+'（カフェや駅などの Wi-Fi では「いいえ」を選んでください）',mbConfirmation,MB_YESNO or MB_DEFBUTTON2,IDNO) = IDYES then
       WizardSelectTasks('publicnet');
   if (Page <> Site.ID) or Easy then Exit;
   S := Lowercase(Trim(Site.Values[0]));
@@ -209,6 +209,7 @@ end;
 procedure InstallVirtualDisplay;
 var
   Tool, Inf, Settings: String;
+  Installed: Boolean;
 begin
   if not InstallDriver or HasDriver then Exit;
   WizardForm.StatusLabel.Caption := '仮想ディスプレイを準備しています…';
@@ -221,7 +222,16 @@ begin
   end;
   if not RunStep(Tool,'--create-device-node --hardware-id "Root\MttVDD" --class-name Display --class-guid "{4D36E968-E325-11CE-BFC1-08002BE10318}" --no-duplicates') then
     RaiseException('仮想ディスプレイの作成に失敗しました。');
-  if not RunStep(Tool,'--install-driver --inf-path "'+Inf+'"') then begin
+  { Windows asks about a new driver publisher and preselects "Don't install".
+    That decision stays with the person, so explain it instead of bypassing it. }
+  SuppressibleMsgBox('このあと、Windows から'+#13#10+'「このデバイス ソフトウェアをインストールしますか？」'+#13#10+'と聞かれることがあります。'+#13#10+#13#10+
+    '発行元が SignPath Foundation であることを確かめて、「インストール」を押してください。iPad 用の仮想画面を作る部品です。'+#13#10+#13#10+
+    '確認画面が見えないときは、タスクバーで点滅しているアイコンを押してください。',mbInformation,MB_OK,IDOK);
+  repeat
+    Installed := RunStep(Tool,'--install-driver --inf-path "'+Inf+'"');
+  until Installed or (SuppressibleMsgBox('仮想画面の部品を入れられませんでした。'+#13#10+#13#10+
+    '確認画面で「インストールしない」を押した場合は、「再試行」を押してからもう一度「インストール」を選んでください。',mbError,MB_RETRYCANCEL,IDCANCEL) = IDCANCEL);
+  if not Installed then begin
     RunStep(Tool,'--remove-device-node --hardware-id "Root\MttVDD" --class-guid "{4D36E968-E325-11CE-BFC1-08002BE10318}"');
     RaiseException('Windows がドライバーをインストールできませんでした。署名とデバイス管理ポリシーをご確認ください。');
   end;

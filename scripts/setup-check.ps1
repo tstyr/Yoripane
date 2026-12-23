@@ -2,7 +2,7 @@
 # It changes drivers, firewall rules and displays. Use a disposable PC only.
 # Windows asks a person to accept a new driver publisher. -AcceptPublisher
 # answers that beforehand on the disposable PC. The installer never does this.
-param([Parameter(Mandatory)][string]$Setup, [switch]$Disposable, [switch]$AcceptPublisher)
+param([Parameter(Mandatory)][string]$Setup, [switch]$Disposable, [switch]$AcceptPublisher, [switch]$Device)
 $ErrorActionPreference = 'Stop'
 if (!$Disposable) { throw 'Pass -Disposable on a PC you can reset.' }
 New-Item -ItemType Directory -Force scratch | Out-Null
@@ -49,6 +49,11 @@ try {
   Assert ($page -and $page.Content.Contains('data-lan="yes"')) 'installed app serves the receiver'
 } finally { Get-Process Yoripane -ErrorAction SilentlyContinue | Stop-Process -Force }
 & "$PSScriptRoot\..\scratch\Yoripane.exe" -list
+if ($Device) {
+  $env:PATH = "$app\tools\ffmpeg-9.1-essentials_build\bin;$env:PATH"
+  node scripts/device.mjs
+  Assert ($LASTEXITCODE -eq 0) 'touch and typing on the real virtual display'
+}
 Start-Sleep 1
 $p = Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru
 if (!$p.WaitForExit(120000)) { throw 'Uninstall did not finish' }
