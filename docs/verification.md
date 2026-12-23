@@ -12,7 +12,13 @@ Development observations from Windows 11 x64 and local headless Chrome. These ar
 | Reconnect | Closing the data channel reconnected the browser. Explicit disconnect rotated the pairing code | Synthetic video |
 | Safety | Unit tests cover pairing, origin checks, layout comparison, display filter, input mapping, AVC framing, DER issuance and synthetic isolation | No tablet required |
 
-Early AMF runs stalled. Forced keyframes and paced test input improved short checks. No sustained performance claim. Browser frame counters include dropped frames. The host does not measure capture-to-photon latency or guarantee decoder profile and level compatibility. Physical iPad playback, native-resolution motion, touch accuracy, long sessions, other GPU vendors and suspend/resume need separate tests.
+Early AMF runs stalled. Forced keyframes and paced test input improved short checks. No sustained performance claim. Browser frame counters include dropped frames. The host does not measure capture-to-photon latency or guarantee decoder profile and level compatibility. Native-resolution motion, touch accuracy, long sessions, other GPU vendors and suspend/resume need separate tests.
+
+## Physical tablet check
+
+A tester confirmed a moving bar on the virtual desktop in an iPad browser on the same Wi-Fi. The configured stream was 1920 × 1080, libx264, 30 fps and 8 Mbps targets. This is one visual confirmation. No receiver FPS, latency, device generation or browser version was measured. The local certificate trust flow was not independently verified.
+
+Use PowerShell 7 to run `./scripts/display-check.ps1` during an active MTT session. It displays a stopwatch and moving bar on the secondary target for two minutes. With the host operator present, temporarily enable input, tap the button and check for **Tap received**. Disable input promptly. The script never grants access or changes the layout.
 
 ## Reproduction
 
