@@ -1,0 +1,286 @@
+const $ = (id) => document.getElementById(id);
+const video = $("video"),
+  code = $("code"),
+  live = $("live");
+const preset = location.hash.slice(1);
+history.replaceState(null, "", "/");
+if (/^\d{8}$/.test(preset)) code.value = preset;
+let pc,
+  dc,
+  ticket = "",
+  timer,
+  heartbeat,
+  lastPong,
+  deadline = 0;
+function send(data) {
+  if (dc?.readyState === "open" && dc.bufferedAmount < 65536)
+    dc.send(typeof data === "string" ? data : JSON.stringify(data));
+}
+function cleanup() {
+  clearTimeout(timer);
+  clearInterval(heartbeat);
+  const old = pc;
+  pc = null;
+  dc = null;
+  old?.close();
+  video.srcObject = null;
+  $("typing").hidden = true;
+}
+function end(message = "") {
+  ticket = "";
+  deadline = 0;
+  cleanup();
+  $("pair").hidden = false;
+  live.hidden = true;
+  $("more").hidden = true;
+  $("tools").setAttribute("aria-expanded", "false");
+  $("notice").textContent = message;
+  $("connect").disabled = false;
+  code.value = "";
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+function retry() {
+  cleanup();
+  if (!deadline) deadline = Date.now() + 11500;
+  if (!ticket || Date.now() > deadline)
+    return end("Session ended. Use a new code from your PC.");
+  live.hidden = true;
+  $("pair").hidden = false;
+  $("connect").disabled = true;
+  $("notice").textContent = "Reconnecting…";
+  timer = setTimeout(() => connect(ticket), 950);
+}
+async function connect(key) {
+  if (!window.RTCPeerConnection || !window.isSecureContext) {
+    end("Open this page in a secure browser context.");
+    return;
+  }
+  $("connect").disabled = true;
+  $("notice").textContent = ticket ? "Reconnecting…" : "Connecting…";
+  const peer = (pc = new RTCPeerConnection({ iceServers: [] }));
+  const channel = (dc = peer.createDataChannel("control-v1"));
+  const check = () => {
+    if (pc === peer) retry();
+  };
+  channel.onmessage = (e) => {
+    if (e.data === "pong") lastPong = Date.now();
+  };
+  channel.onclose = check;
+  channel.onopen = () => {
+    if (pc !== peer) return;
+    lastPong = Date.now();
+    deadline = 0;
+    heartbeat = setInterval(() => {
+      if (Date.now() - lastPong > 8000) check();
+      else send("ping");
+    }, 2000);
+    send("ping");
+  };
+  peer.onconnectionstatechange = () => {
+    if (["failed", "disconnected"].includes(peer.connectionState)) check();
+  };
+  peer.ontrack = (e) => {
+    if (pc === peer) {
+      video.srcObject = new MediaStream([e.track]);
+      video.play().catch(() => {});
+    }
+  };
+  video.onplaying = () => {
+    if (pc !== peer) return;
+    clearTimeout(timer);
+    live.hidden = false;
+    $("pair").hidden = true;
+    $("notice").textContent = "";
+    code.value = "";
+  };
+  timer = setTimeout(check, 22000);
+  try {
+    const tr = peer.addTransceiver("video", { direction: "recvonly" });
+    const caps = RTCRtpReceiver.getCapabilities?.("video")?.codecs.filter(
+      (c) =>
+        c.mimeType.toLowerCase() === "video/h264" &&
+        c.sdpFmtpLine?.includes("packetization-mode=1"),
+    );
+    if (caps?.length && tr.setCodecPreferences) tr.setCodecPreferences(caps);
+    await peer.setLocalDescription(await peer.createOffer());
+    const r = await fetch("/v1/connect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key, offer: peer.localDescription }),
+      signal: AbortSignal.timeout(9000),
+    });
+    if (pc !== peer) return;
+    if (!r.ok) throw Error();
+    const answer = await r.json();
+    ticket = answer.ticket;
+    await peer.setRemoteDescription(answer.answer);
+  } catch {
+    if (pc === peer) {
+      if (ticket) retry();
+      else end("Could not pair. Check the code and try again.");
+    }
+  }
+}
+$("form").onsubmit = (e) => {
+  e.preventDefault();
+  connect(code.value);
+};
+$("leave").onclick = () => {
+  send("bye");
+  setTimeout(() => end("Disconnected."), 150);
+};
+$("tools").onclick = () => {
+  $("more").hidden = !$("more").hidden;
+  $("tools").setAttribute("aria-expanded", String(!$("more").hidden));
+};
+$("full").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (live.requestFullscreen) await live.requestFullscreen();
+    else if (live.webkitRequestFullscreen) live.webkitRequestFullscreen();
+    else throw Error();
+  } catch {
+    $("full").textContent = "Use browser full screen";
+  }
+};
+$("keys").onclick = () => {
+  const box = $("typing");
+  box.hidden = !box.hidden;
+  if (!box.hidden) box.focus();
+};
+$("typing").oninput = (e) => {
+  if (!e.isComposing) {
+    send({ kind: "text", text: e.target.value });
+    e.target.value = "";
+  }
+};
+window.addEventListener("keydown", (e) => {
+  if (
+    live.hidden ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.isComposing ||
+    e.target.tagName === "BUTTON"
+  )
+    return;
+  if (
+    [
+      "Backspace",
+      "Tab",
+      "Escape",
+      "Enter",
+      "ArrowUp",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowRight",
+    ].includes(e.key)
+  ) {
+    e.preventDefault();
+    send({ kind: "key", text: e.key });
+  } else if (e.key.length === 1 && e.target !== $("typing")) {
+    e.preventDefault();
+    send({ kind: "text", text: e.key });
+  }
+});
+function point(e, clamp = false) {
+  if (!video.videoWidth) return;
+  const r = video.getBoundingClientRect();
+  const scale = Math.min(
+    r.width / video.videoWidth,
+    r.height / video.videoHeight,
+  );
+  const w = video.videoWidth * scale,
+    h = video.videoHeight * scale;
+  let x = (e.clientX - r.left - (r.width - w) / 2) / w,
+    y = (e.clientY - r.top - (r.height - h) / 2) / h;
+  if (!clamp && (x < 0 || x > 1 || y < 0 || y > 1)) return;
+  return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+}
+const touches = new Map();
+let multi = false,
+  lastY = 0,
+  drag = false;
+video.onpointerdown = (e) => {
+  const p = point(e);
+  if (!p || e.button !== 0) return;
+  video.setPointerCapture(e.pointerId);
+  touches.set(e.pointerId, p);
+  if (touches.size > 1) {
+    send({ kind: "release" });
+    multi = true;
+    lastY = e.clientY;
+    return;
+  }
+  drag = false;
+  if (e.pointerType !== "touch") {
+    send({ kind: "down", ...p });
+    drag = true;
+  }
+};
+video.onpointermove = (e) => {
+  const first = touches.get(e.pointerId);
+  if (!first && e.pointerType !== "mouse") return;
+  const p = point(e, !!first);
+  if (!p) return;
+  if (multi) {
+    if (
+      touches.size >= 2 &&
+      e.pointerId === [...touches.keys()][1] &&
+      Math.abs(e.clientY - lastY) > 18
+    ) {
+      send({ kind: "wheel", ...p, delta: lastY - e.clientY });
+      lastY = e.clientY;
+    }
+    return;
+  }
+  if (first && !drag) {
+    if (Math.hypot(first.x - p.x, first.y - p.y) < 0.005) return;
+    send({ kind: "down", ...first });
+    drag = true;
+  }
+  send({ kind: "move", ...p });
+};
+video.onpointerup = (e) => {
+  const start = touches.get(e.pointerId);
+  if (!start) return;
+  if (!multi) {
+    if (!drag) send({ kind: "down", ...start });
+    send({ kind: "up", ...point(e, true) });
+  }
+  touches.delete(e.pointerId);
+  if (!touches.size) multi = false;
+};
+video.onwheel = (e) => {
+  e.preventDefault();
+  const p = point(e);
+  if (p) send({ kind: "wheel", ...p, delta: e.deltaY });
+};
+function release() {
+  send({ kind: "release" });
+  touches.clear();
+  multi = false;
+}
+video.onpointercancel = release;
+window.onblur = release;
+setInterval(async () => {
+  if (!pc || live.hidden || $("more").hidden) return;
+  const stats = await pc.getStats();
+  let fps = 0,
+    rtt = "–",
+    lost = 0;
+  stats.forEach((s) => {
+    if (s.type === "inbound-rtp" && s.kind === "video") {
+      fps = s.framesPerSecond || 0;
+      lost = s.packetsLost;
+    }
+    if (
+      s.type === "candidate-pair" &&
+      s.nominated &&
+      s.currentRoundTripTime != null
+    )
+      rtt = Math.round(s.currentRoundTripTime * 1000);
+  });
+  $("stats").textContent =
+    fps + " fps · " + rtt + " ms RTT · " + lost + " lost";
+}, 1000);

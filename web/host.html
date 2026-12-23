@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Yoripane</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <section class="page">
+      <header>
+        <span class="brand"
+          ><svg viewBox="0 0 40 32" aria-hidden="true">
+            <rect
+              x="1"
+              y="2"
+              width="25"
+              height="23"
+              rx="6"
+              fill="currentColor"
+            />
+            <rect
+              x="17"
+              y="9"
+              width="22"
+              height="22"
+              rx="6"
+              stroke="var(--paper)"
+              stroke-width="3"
+              fill="var(--accent)"
+            /></svg
+          >Yoripane</span
+        ><span class="tag">Windows host</span>
+      </header>
+      <main class="host">
+        <div>
+          <p class="label" id="phase">Starting</p>
+          <h1 id="title">Pair a display</h1>
+          <p id="hint">
+            Scan this code with your tablet, or open the address and enter the
+            pairing code.
+          </p>
+          <div id="details">
+            <p id="url"></p>
+            <strong id="digits"></strong>
+          </div>
+          <div id="controls" hidden>
+            <button id="allow">Allow input</button>
+            <p>
+              Input controls the Windows session. Only enable it for a trusted
+              device.
+            </p>
+          </div>
+          <button class="sub" id="stop">New code</button>
+          <p role="alert" id="problem"></p>
+        </div>
+        <div class="panel">
+          <img id="qr" alt="Scan to pair" hidden />
+          <h2 id="device" hidden></h2>
+          <p id="mode"></p>
+          <output id="metrics"></output>
+        </div>
+      </main>
+      <footer>Local network only<span id="source"></span></footer>
+    </section>
+    <script type="module" src="/host.js"></script>
+  </body>
+</html>

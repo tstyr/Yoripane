@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Yoripane</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <section id="pair" class="page">
+      <header>
+        <span class="brand"
+          ><svg viewBox="0 0 40 32" aria-hidden="true">
+            <rect
+              x="1"
+              y="2"
+              width="25"
+              height="23"
+              rx="6"
+              fill="currentColor"
+            />
+            <rect
+              x="17"
+              y="9"
+              width="22"
+              height="22"
+              rx="6"
+              stroke="var(--paper)"
+              stroke-width="3"
+              fill="var(--accent)"
+            /></svg
+          >Yoripane</span
+        ><span class="tag">Receiver</span>
+      </header>
+      <main>
+        <div class="scene" aria-hidden="true">
+          <svg viewBox="0 0 490 280">
+            <defs>
+              <linearGradient id="sky" x2="0" y2="1">
+                <stop stop-color="#9bdccb" />
+                <stop offset="1" stop-color="#f7efc7" />
+              </linearGradient>
+              <g id="land">
+                <rect width="430" height="195" fill="url(#sky)" />
+                <circle cx="212" cy="78" r="39" fill="#fff1bd" />
+                <path
+                  d="M0 110Q70 75 153 120T320 100T430 80V200H0"
+                  fill="#63b2a0"
+                />
+                <path d="M0 115Q78 189 183 138T430 105V200H0" fill="#257d73" />
+                <path d="M0 145Q122 113 205 159T430 123V200H0" fill="#15474b" />
+              </g>
+              <clipPath id="pc">
+                <rect x="25" y="27" width="264" height="164" rx="9" />
+              </clipPath>
+              <clipPath id="pad">
+                <rect x="308" y="95" width="154" height="128" rx="10" />
+              </clipPath>
+            </defs>
+            <ellipse
+              cx="245"
+              cy="242"
+              rx="218"
+              ry="9"
+              fill="#729896"
+              opacity=".16"
+            />
+            <path d="M141 191H175L182 235H134Z" fill="#819c9c" />
+            <rect x="109" y="231" width="98" height="9" rx="4" fill="#557476" />
+            <rect
+              x="16"
+              y="18"
+              width="282"
+              height="182"
+              rx="17"
+              fill="#18393c"
+            />
+            <g clip-path="url(#pc)"><use href="#land" x="25" y="27" /></g>
+            <g transform="rotate(-4 389 164)">
+              <rect
+                x="298"
+                y="85"
+                width="174"
+                height="148"
+                rx="19"
+                fill="#18393c"
+              />
+              <g clip-path="url(#pad)"><use href="#land" x="32" y="41" /></g>
+            </g>
+          </svg>
+        </div>
+        <form id="form">
+          <p class="label">Pair with Windows</p>
+          <h1>Extend your<br />workspace.</h1>
+          <label for="code">Enter the 8-digit code shown on your PC.</label>
+          <input
+            id="code"
+            type="text"
+            autocomplete="one-time-code"
+            inputmode="numeric"
+            pattern="[0-9]{8}"
+            maxlength="8"
+            placeholder="00000000"
+            required
+          />
+          <button id="connect">
+            Connect display <span aria-hidden="true">→</span>
+          </button>
+          <p role="status" id="notice"></p>
+        </form>
+      </main>
+      <footer>Yoripane for web<span>Local network only</span></footer>
+    </section>
+    <section hidden id="live">
+      <video id="video" autoplay muted playsinline></video>
+      <nav>
+        <button id="tools" aria-label="Display controls" aria-expanded="false">
+          •••
+        </button>
+        <div id="more" hidden>
+          <output id="stats"></output><button id="full">Full screen</button
+          ><button id="keys">Keyboard</button
+          ><button id="leave">Disconnect</button>
+        </div>
+      </nav>
+      <input
+        id="typing"
+        autocomplete="off"
+        aria-label="Type on PC"
+        placeholder="Type on PC"
+        hidden
+      />
+    </section>
+    <script src="/client.js" type="module"></script>
+  </body>
+</html>

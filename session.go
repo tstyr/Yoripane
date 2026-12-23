@@ -1,0 +1,336 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log"
+	"math/big"
+	"net"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/pion/ice/v4"
+	"github.com/pion/webrtc/v4"
+	"github.com/pion/webrtc/v4/pkg/media"
+)
+
+const grace = 12 * time.Second
+
+type state struct {
+	Code, Peer, Phase, Encoder, Size, URL, Problem string
+	Input, Demo                                    bool
+	FPS, Mbps                                      int
+	Frames, Bytes                                  uint64
+}
+type host struct {
+	mu                               sync.Mutex
+	opts                             options
+	ip                               net.IP
+	url, code, ticket, peer, problem string
+	expiry                           time.Time
+	lastAttempt                      time.Time
+	stopping                         bool
+	active                           *connection
+	display                          *lease
+	timer                            *time.Timer
+}
+type connection struct {
+	pc            *webrtc.PeerConnection
+	ctx           context.Context
+	stop          context.CancelFunc
+	done          chan struct{}
+	quit          atomic.Bool
+	beat          atomic.Int64
+	frames, bytes atomic.Uint64
+	input         controls
+	encoder       string
+}
+
+func token() string          { var b [32]byte; _, _ = rand.Read(b[:]); return hex.EncodeToString(b[:]) }
+func equal(a, b string) bool { return a != "" && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
+func (h *host) rotate() {
+	x, err := rand.Int(rand.Reader, big.NewInt(100000000))
+	if err != nil {
+		panic(err)
+	}
+	h.code = fmt.Sprintf("%08d", x)
+	h.expiry = time.Now().Add(5 * time.Minute)
+	h.ticket = ""
+	h.peer = ""
+}
+func (h *host) status() state {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.ticket == "" && time.Now().After(h.expiry) {
+		h.rotate()
+	}
+	s := state{Code: h.code, Peer: h.peer, Phase: "Ready", URL: h.url, Problem: h.problem, Demo: h.opts.Demo, FPS: h.opts.FPS, Mbps: h.opts.Mbps}
+	if h.ticket != "" {
+		s.Phase = "Reconnecting"
+		s.Code = ""
+	}
+	if l := h.display; l != nil {
+		s.Size = fmt.Sprintf("%d × %d", l.W, l.H)
+	}
+	if c := h.active; c != nil {
+		s.Phase = "Connecting"
+		s.Input = c.input.enabled()
+		s.Encoder = c.encoder
+		s.Frames = c.frames.Load()
+		s.Bytes = c.bytes.Load()
+		if s.Frames > 0 {
+			s.Phase = "Live"
+		}
+	}
+	return s
+}
+func (h *host) reset() {
+	if h.timer != nil {
+		h.timer.Stop()
+		h.timer = nil
+	}
+	if h.stopping {
+		return
+	}
+	if h.active != nil {
+		c := h.active
+		h.active = nil
+		h.stopping = true
+		c.stop()
+		h.mu.Unlock()
+		<-c.done
+		h.mu.Lock()
+		h.stopping = false
+	}
+	if h.display != nil {
+		h.display.close()
+		h.display = nil
+	}
+	h.rotate()
+}
+func (h *host) disconnect() { h.mu.Lock(); defer h.mu.Unlock(); h.reset() }
+
+func (h *host) authorize(key, ip string) bool {
+	now := time.Now()
+	if h.ticket != "" {
+		return equal(h.ticket, key) && h.peer == ip
+	}
+	if now.Sub(h.lastAttempt) < time.Second {
+		return false
+	}
+	h.lastAttempt = now
+	return now.Before(h.expiry) && equal(h.code, key)
+}
+
+func (h *host) connect(key, ip string, offer webrtc.SessionDescription) (webrtc.SessionDescription, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.stopping || !h.authorize(key, ip) || h.active != nil || offer.Type != webrtc.SDPTypeOffer {
+		return webrtc.SessionDescription{}, "", errors.New("denied")
+	}
+	var se webrtc.SettingEngine
+	se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
+	se.SetIncludeLoopbackCandidate(h.ip.IsLoopback())
+	se.SetIPFilter(func(a net.IP) bool { return a.Equal(h.ip) })
+	se.SetRemoteIPFilter(func(a net.IP) bool { return a.Equal(net.ParseIP(ip)) })
+	se.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
+	se.SetLite(true)
+	if err := se.SetEphemeralUDPPortRange(48200, 48209); err != nil {
+		return webrtc.SessionDescription{}, "", err
+	}
+	pc, e := webrtc.NewAPI(webrtc.WithSettingEngine(se)).NewPeerConnection(webrtc.Configuration{})
+	if e != nil {
+		return webrtc.SessionDescription{}, "", e
+	}
+	success := false
+	defer func() {
+		if !success {
+			pc.Close()
+		}
+	}()
+	ctx, stop := context.WithCancel(context.Background())
+	defer func() {
+		if !success {
+			stop()
+		}
+	}()
+	c := &connection{pc: pc, ctx: ctx, stop: stop, done: make(chan struct{})}
+	opened := make(chan struct{}, 1)
+	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
+		switch s {
+		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateDisconnected, webrtc.PeerConnectionStateClosed:
+			stop()
+		}
+	})
+	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
+		if dc.Label() != "control-v1" {
+			_ = dc.Close()
+			return
+		}
+		dc.OnOpen(func() {
+			c.beat.Store(time.Now().Unix())
+			select {
+			case opened <- struct{}{}:
+			default:
+			}
+		})
+		dc.OnClose(stop)
+		dc.OnMessage(func(m webrtc.DataChannelMessage) {
+			if !m.IsString || len(m.Data) > 512 || ctx.Err() != nil {
+				return
+			}
+			switch string(m.Data) {
+			case "ping":
+				c.beat.Store(time.Now().Unix())
+				_ = dc.SendText("pong")
+			case "bye":
+				c.quit.Store(true)
+				stop()
+			default:
+				c.input.handle(m.Data)
+			}
+		})
+	})
+	track, e := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"}, "screen", "yoripane")
+	if e != nil {
+		return webrtc.SessionDescription{}, "", e
+	}
+	sender, e := pc.AddTrack(track)
+	if e != nil {
+		return webrtc.SessionDescription{}, "", e
+	}
+	if e = pc.SetRemoteDescription(offer); e != nil {
+		return webrtc.SessionDescription{}, "", e
+	}
+	answer, e := pc.CreateAnswer(nil)
+	if e != nil {
+		return webrtc.SessionDescription{}, "", e
+	}
+	ready := webrtc.GatheringCompletePromise(pc)
+	if e = pc.SetLocalDescription(answer); e != nil {
+		return webrtc.SessionDescription{}, "", e
+	}
+	select {
+	case <-ready:
+	case <-time.After(5 * time.Second):
+		return webrtc.SessionDescription{}, "", errors.New("ICE timeout")
+	}
+	success = true
+	if h.timer != nil {
+		h.timer.Stop()
+		h.timer = nil
+	}
+	h.problem = ""
+	h.ticket = token()
+	h.peer = ip
+	h.active = c
+	go func() {
+		buf := make([]byte, 1500)
+		for {
+			if _, _, e := sender.Read(buf); e != nil {
+				return
+			}
+		}
+	}()
+	go h.run(c, track, opened)
+	return *pc.LocalDescription(), h.ticket, nil
+}
+
+func (h *host) finish(c *connection) {
+	c.stop()
+	c.input.allow(false)
+	c.pc.Close()
+	close(c.done)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.active != c {
+		return
+	}
+	h.active = nil
+	if c.quit.Load() {
+		h.reset()
+		return
+	}
+	ticket := h.ticket
+	h.timer = time.AfterFunc(grace, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.active == nil && h.ticket == ticket {
+			h.reset()
+		}
+	})
+}
+func (h *host) run(c *connection, track *webrtc.TrackLocalStaticSample, opened <-chan struct{}) {
+	defer h.finish(c)
+	select {
+	case <-opened:
+	case <-c.ctx.Done():
+		return
+	case <-time.After(15 * time.Second):
+		return
+	}
+	h.mu.Lock()
+	if h.active != c || c.ctx.Err() != nil {
+		h.mu.Unlock()
+		return
+	}
+	if h.display == nil {
+		l := lease{screen: screen{W: 1280, H: 720}}
+		if !h.opts.Demo {
+			var e error
+			if l, e = acquire(); e != nil {
+				h.problem = e.Error()
+				c.quit.Store(true)
+				h.mu.Unlock()
+				return
+			}
+		}
+		h.display = &l
+	}
+	l := h.display
+	c.input.setScreen(l.screen)
+	o := h.opts
+	h.mu.Unlock()
+	go func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-c.ctx.Done():
+				return
+			case <-l.done:
+				c.quit.Store(true)
+				c.stop()
+				return
+			case <-t.C:
+				if time.Now().Unix()-c.beat.Load() > 9 {
+					c.stop()
+					return
+				}
+			}
+		}
+	}()
+	err := o.stream(c.ctx, l.screen, func(m media.Sample) error {
+		if c.ctx.Err() != nil {
+			return c.ctx.Err()
+		}
+		if e := track.WriteSample(m); e != nil {
+			return e
+		}
+		c.frames.Add(1)
+		c.bytes.Add(uint64(len(m.Data)))
+		return nil
+	}, func(enc string) { h.mu.Lock(); c.encoder = enc; h.mu.Unlock() })
+	if c.ctx.Err() == nil {
+		log.Printf("video stopped: %v", err)
+		c.quit.Store(true)
+		h.mu.Lock()
+		h.problem = "Capture stopped. Check FFmpeg and display mode."
+		h.mu.Unlock()
+	}
+}
