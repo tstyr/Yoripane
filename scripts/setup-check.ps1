@@ -1,14 +1,31 @@
 # Installs silently, checks the result, starts the app and removes it again.
 # It changes drivers, firewall rules and displays. Use a disposable PC only.
-param([Parameter(Mandatory)][string]$Setup, [switch]$Disposable)
+# Windows asks a person to accept a new driver publisher. -AcceptPublisher
+# answers that beforehand on the disposable PC. The installer never does this.
+param([Parameter(Mandatory)][string]$Setup, [switch]$Disposable, [switch]$AcceptPublisher)
 $ErrorActionPreference = 'Stop'
 if (!$Disposable) { throw 'Pass -Disposable on a PC you can reset.' }
 New-Item -ItemType Directory -Force scratch | Out-Null
 $log = Join-Path (Resolve-Path scratch) 'setup.log'
 $app = "$env:ProgramFiles\Yoripane"
 function Assert($ok, $what) { if (!$ok) { throw "FAIL $what" }; Write-Output "PASS $what" }
+if ($AcceptPublisher) {
+  if ((Get-Content -Raw installer/Yoripane.iss) -notmatch 'Source: "(https://[^"]+Driver\.Only\.zip)".*?Hash: "([0-9a-f]{64})"') { throw 'Driver source missing' }
+  $url, $hash = $Matches[1], $Matches[2]
+  Invoke-WebRequest $url -OutFile scratch/driver.zip
+  if ((Get-FileHash scratch/driver.zip).Hash -ne $hash) { throw 'Unexpected driver archive' }
+  Expand-Archive scratch/driver.zip scratch/driver -Force
+  $signature = Get-ChildItem scratch/driver -Recurse -Filter *.cat | Select-Object -First 1 | Get-AuthenticodeSignature
+  Write-Output "Driver signature: $($signature.Status), $($signature.SignerCertificate.Subject)"
+  if ($signature.Status -ne 'Valid') { throw 'Driver catalog is not trusted by Windows' }
+  $store = [Security.Cryptography.X509Certificates.X509Store]::new('TrustedPublisher', 'LocalMachine')
+  $store.Open('ReadWrite'); $store.Add($signature.SignerCertificate); $store.Close()
+}
 $p = Start-Process $Setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$log`"" -PassThru
-if (!$p.WaitForExit(300000)) { throw 'Setup did not finish' }
+if (!$p.WaitForExit(150000)) {
+  & "$PSScriptRoot\desktop-picture.ps1" scratch/setup-waiting.png
+  throw 'Setup did not finish'
+}
 Get-Content $log | Select-String 'Step |Exception|fail' | ForEach-Object { $_.Line }
 Assert ($p.ExitCode -eq 0) 'silent setup'
 Assert ((Get-Content -Raw "$app\receiver.txt").Trim() -eq 'lan') 'easy mode is the default'

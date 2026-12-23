@@ -32,6 +32,20 @@ For the first 60 complete one-second receiver reports after startup with a movin
 
 Use `-diagnostics` to have the receiver send numeric video and control counters to the paired PC once per second. An unavailable receiver value is logged as -1. No third-party telemetry. Avoid publishing raw console logs.
 
+## Pointer return, typing and easy setup in 0.3.0-preview.1
+
+These checks run in GitHub Actions on a disposable Windows Server 2025 runner. No physical tablet or shared virtual display took part.
+
+| Test | Observation | Scope |
+| --- | --- | --- |
+| Pointer without the fix | A real injected tap moved the pointer from (60, 70) to the tapped point (570, 390) and clicked once | Own test window without touch support |
+| Pointer with the fix | The pointer was back at (60, 70) after one tap and after a double tap. One and two clicks arrived at the tapped point | Same window. `TestDesktopCursor` |
+| Typing | A Japanese conversion was sent once, after confirmation. Backspace without keydown, a 132-character text, pasted lines and modifiers produced the expected messages | Chrome with simulated IME events, synthetic video |
+| Keyboard placement | The bar and the tapped place stayed visible in a reduced visual viewport. Taps and bar buttons kept the focus | Simulated viewport size in Chrome |
+| Easy LAN pairing | The QR link connected and played over plain HTTP on the PC's private address | Chrome on the same machine |
+
+Safari and Android on-screen keyboards, a real pen, long drags and the virtual display as the touched screen still need device checks.
+
 ## Reproduction
 
 Run the README checks. Record each renderer and encoder independently. For motion, move a non-sensitive animated window onto the test target. Inspect receiver stats, host throughput, Windows Task Manager GPU engines and CPU. Verify release after explicit disconnect, network loss beyond the grace period, host termination and client sleep. Compare the active monitor layout before and after each trial. Do not include private desktop captures in public results.
