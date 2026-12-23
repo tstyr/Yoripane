@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -69,6 +70,7 @@ func (o options) probe(ctx context.Context, s screen) bool {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ffmpeg", o.args(s, true)...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
 	b, e := cmd.Output()
 	return e == nil && bytes.Contains(b, aud)
 }
@@ -94,6 +96,7 @@ func (o options) stream(ctx context.Context, s screen, send func(media.Sample) e
 		}
 		child, stop := context.WithCancel(ctx)
 		cmd := exec.CommandContext(child, "ffmpeg", o.args(s, false)...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
 		cmd.Stderr = os.Stderr
 		out, e := cmd.StdoutPipe()
 		if e != nil {

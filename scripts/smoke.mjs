@@ -46,7 +46,7 @@ try {
   await client.locator("#connect").click();
   await client.waitForFunction(
     () =>
-      document.querySelector("video").videoWidth > 0 &&
+      document.querySelector("#video").videoWidth > 0 &&
       !document.querySelector("#live").hidden,
   );
   await client.waitForTimeout(4000);
@@ -58,7 +58,7 @@ try {
   } else {
     const sample = () =>
       client.evaluate(() => {
-        const v = document.querySelector("video");
+        const v = document.querySelector("#video");
         return [
           v.videoWidth,
           v.videoHeight,

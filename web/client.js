@@ -2,9 +2,165 @@ const $ = (id) => document.getElementById(id);
 const video = $("video"),
   code = $("code"),
   live = $("live");
+import { cleanKey, exchange } from "/pair.js";
+const hosted = document.documentElement.dataset.hosted === "yes";
 const preset = location.hash.slice(1);
 history.replaceState(null, "", "/");
-if (/^\d{8}$/.test(preset)) code.value = preset;
+const savedKey = "yoripane.paired.v1";
+let paired = "",
+  sessionSecret = "";
+let cancelScan = () => {};
+async function scanQR() {
+  const btn = $("scan"),
+    preview = $("scanner"),
+    note = $("notice");
+  if (!preview.hidden) {
+    cancelScan();
+    return;
+  }
+  let active = true,
+    stream,
+    tick;
+  const expire = setTimeout(() => {
+    cancelScan();
+    note.textContent = "読み取りを終了しました。もう一度お試しください。";
+  }, 60000);
+  cancelScan = () => {
+    active = false;
+    clearTimeout(expire);
+    clearTimeout(tick);
+    stream?.getTracks().forEach((t) => t.stop());
+    preview.srcObject = null;
+    preview.hidden = true;
+    btn.textContent = "QR コードを読み取る";
+    note.textContent = "";
+    cancelScan = () => {};
+  };
+  preview.hidden = false;
+  btn.textContent = "読み取りを中止";
+  note.textContent = "PC の管理画面に表示された QR コードを映してください。";
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } },
+      audio: false,
+    });
+    if (!active) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    preview.srcObject = stream;
+    await preview.play();
+    if (!window.jsQR)
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.onload = resolve;
+        script.onerror = reject;
+        script.src = "/jsQR.js";
+        document.head.append(script);
+      });
+    const canvas = document.createElement("canvas"),
+      ctx = canvas.getContext("2d", { willReadFrequently: true });
+    function read() {
+      if (!active) return;
+      if (preview.videoWidth && preview.videoHeight) {
+        const scale = Math.min(
+          1,
+          800 / Math.max(preview.videoWidth, preview.videoHeight),
+        );
+        const w = (canvas.width = Math.round(preview.videoWidth * scale)),
+          h = (canvas.height = Math.round(preview.videoHeight * scale));
+        ctx.drawImage(preview, 0, 0, w, h);
+        const result = window.jsQR(ctx.getImageData(0, 0, w, h).data, w, h, {
+          inversionAttempts: "dontInvert",
+        });
+        if (result) {
+          const prefix = location.origin + "/#";
+          const key = cleanKey(result.data.slice(prefix.length));
+          if (result.data.startsWith(prefix) && /^[A-Z2-7]{26}$/.test(key)) {
+            code.value = key;
+            cancelScan();
+            note.textContent =
+              "読み取りました。「ペアリングして接続」を押してください。";
+            return;
+          }
+          note.textContent =
+            "このサイト用の Yoripane の QR コードを映してください。";
+        }
+      }
+      tick = setTimeout(read, 160);
+    }
+    read();
+  } catch {
+    if (active) {
+      cancelScan();
+      note.textContent = "カメラを利用できません。接続キーを入力してください。";
+    }
+  }
+}
+window.addEventListener("pagehide", () => cancelScan());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) cancelScan();
+});
+function savePair(v) {
+  try {
+    if (v) localStorage.setItem(savedKey, v);
+    else localStorage.removeItem(savedKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function renderPair() {
+  if (!hosted) return;
+  const ready = !!paired;
+  $("heading").textContent = ready ? "PC に接続" : "PC とペアリング";
+  $("step").textContent = ready ? "Ready to connect" : "Set up Yoripane";
+  $("help").textContent = ready
+    ? "Windows の通知領域で Yoripane が待機中なら、そのまま接続できます。"
+    : "PC の管理画面の QR コードを読み取るか、接続キーを入力してください。";
+  code.hidden = ready;
+  code.required = !ready;
+  $("rememberRow").hidden = ready;
+  $("scan").hidden = ready;
+  $("scan").onclick = scanQR;
+  $("forget").hidden = !ready;
+  $("connect").textContent = ready ? "接続する →" : "ペアリングして接続 →";
+}
+if (hosted) {
+  document.documentElement.lang = "ja";
+  document.title = "Yoripane";
+  document.body.classList.add("hosted");
+  code.removeAttribute("pattern");
+  code.setAttribute("inputmode", "text");
+  code.autocomplete = "off";
+  code.autocapitalize = "characters";
+  code.spellcheck = false;
+  code.maxLength = 40;
+  code.placeholder = "XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX";
+  $("footerMode").textContent = "映像と操作は LAN 内で直接通信";
+  $("install").hidden =
+    matchMedia("(display-mode: standalone)").matches ||
+    navigator.standalone === true;
+  try {
+    paired = localStorage.getItem(savedKey) || "";
+  } catch {}
+  if (preset) {
+    code.value = cleanKey(preset);
+    paired = "";
+  }
+  $("forget").onclick = () => {
+    if (savePair("")) {
+      paired = "";
+      code.value = "";
+      renderPair();
+      $("notice").textContent = "このブラウザの接続キーを削除しました。";
+    }
+  };
+  renderPair();
+} else if (/^\d{8}$/.test(preset)) code.value = preset;
+if ("serviceWorker" in navigator && isSecureContext)
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+
 let report = false;
 let pulse = 0,
   ack = 0,
@@ -34,14 +190,16 @@ function cleanup() {
 function end(message = "") {
   ticket = "";
   deadline = 0;
+  sessionSecret = "";
   cleanup();
   $("pair").hidden = false;
   live.hidden = true;
   $("more").hidden = true;
   $("tools").setAttribute("aria-expanded", "false");
   $("notice").textContent = message;
-  $("connect").disabled = false;
+  $("scan").disabled = $("forget").disabled = $("connect").disabled = false;
   code.value = "";
+  renderPair();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 function retry() {
@@ -51,7 +209,7 @@ function retry() {
     return end("Session ended. Use a new code from your PC.");
   live.hidden = true;
   $("pair").hidden = false;
-  $("connect").disabled = true;
+  $("scan").disabled = $("forget").disabled = $("connect").disabled = true;
   $("notice").textContent = "Reconnecting…";
   timer = setTimeout(() => connect(ticket), 950);
 }
@@ -60,7 +218,7 @@ async function connect(key) {
     end("Open this page in a secure browser context.");
     return;
   }
-  $("connect").disabled = true;
+  $("scan").disabled = $("forget").disabled = $("connect").disabled = true;
   $("notice").textContent = ticket ? "Reconnecting…" : "Connecting…";
   const peer = (pc = new RTCPeerConnection({ iceServers: [] }));
   const channel = (dc = peer.createDataChannel("control-v1"));
@@ -78,6 +236,9 @@ async function connect(key) {
   channel.onopen = () => {
     if (pc !== peer) return;
     lastPong = Date.now();
+    if (hosted && !paired && $("remember").checked && sessionSecret) {
+      if (savePair(sessionSecret)) paired = sessionSecret;
+    }
     deadline = 0;
     heartbeat = setInterval(() => {
       if (Date.now() - lastPong > 8000) check();
@@ -108,8 +269,9 @@ async function connect(key) {
     $("pair").hidden = true;
     $("notice").textContent = "";
     code.value = "";
+    renderPair();
   };
-  timer = setTimeout(check, 22000);
+  timer = setTimeout(check, 30000);
   try {
     const tr = peer.addTransceiver("video", { direction: "recvonly" });
     const caps = RTCRtpReceiver.getCapabilities?.("video")?.codecs.filter(
@@ -119,15 +281,21 @@ async function connect(key) {
     );
     if (caps?.length && tr.setCodecPreferences) tr.setCodecPreferences(caps);
     await peer.setLocalDescription(await peer.createOffer());
-    const r = await fetch("/v1/connect", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key, offer: peer.localDescription }),
-      signal: AbortSignal.timeout(9000),
-    });
-    if (pc !== peer) return;
-    if (!r.ok) throw Error();
-    const answer = await r.json();
+    let answer;
+    if (hosted) {
+      answer = await exchange(sessionSecret, peer.localDescription, ticket);
+      if (pc !== peer) return;
+    } else {
+      const r = await fetch("/v1/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, offer: peer.localDescription }),
+        signal: AbortSignal.timeout(9000),
+      });
+      if (pc !== peer) return;
+      if (!r.ok) throw Error();
+      answer = await r.json();
+    }
     ticket = answer.ticket;
     report = answer.diagnostics === true;
     nativeTouch = answer.nativeTouch === true;
@@ -135,13 +303,20 @@ async function connect(key) {
   } catch {
     if (pc === peer) {
       if (ticket) retry();
-      else end("Could not pair. Check the code and try again.");
+      else
+        end(
+          hosted
+            ? "接続できません。PC の待機状態と接続キー、ネットワークを確認してください。"
+            : "Could not pair. Check the code and try again.",
+        );
     }
   }
 }
 $("form").onsubmit = (e) => {
   e.preventDefault();
-  connect(code.value);
+  cancelScan();
+  sessionSecret = paired || cleanKey(code.value);
+  connect(paired || code.value);
 };
 $("leave").onclick = () => {
   send("bye");

@@ -55,7 +55,9 @@
               device.
             </p>
           </div>
+          <button class="sub" hidden id="trust"></button>
           <button class="sub" id="stop">New code</button>
+          <button hidden class="sub" id="revoke">Revoke pairing key</button>
           <p role="alert" id="problem"></p>
         </div>
         <div class="panel">
@@ -65,7 +67,9 @@
           <output id="metrics"></output>
         </div>
       </main>
-      <footer>Local network only<span id="source"></span></footer>
+      <footer>
+        <span id="network">Local network only</span><span id="source"></span>
+      </footer>
     </section>
     <script type="module" src="/host.js"></script>
   </body>

@@ -54,7 +54,7 @@ func serveFiles(m *http.ServeMux, index string, scripts ...string) {
 }
 func (h *host) client() http.Handler {
 	m := http.NewServeMux()
-	serveFiles(m, "index.html", "client.js", "style.css")
+	serveFiles(m, "index.html", "client.js", "pair.js", "app.webmanifest", "sw.js", "icon-180.png", "icon-192.png", "icon-512.png", "style.css")
 	m.HandleFunc("POST /v1/connect", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Key   string
@@ -88,8 +88,40 @@ func (h *host) admin(secret string) http.Handler {
 			return
 		}
 		switch r.PathValue("op") {
+		case "forget":
+			h.mu.Lock()
+			if l := h.link; l != nil {
+				if err := l.rotate(); err != nil {
+					h.mu.Unlock()
+					http.Error(w, "Cannot reset pairing", 500)
+					return
+				}
+				l.cancel()
+				l.connected = false
+				h.reset()
+				h.startLink(l.ctx)
+			}
+			h.mu.Unlock()
 		case "stop":
 			h.disconnect()
+		case "trust-input", "clear-input":
+			h.mu.Lock()
+			l := h.link
+			enabled := r.PathValue("op") == "trust-input"
+			if h.opts.Demo || l == nil || (enabled && (h.active == nil || h.active.frames.Load() == 0)) {
+				h.mu.Unlock()
+				http.Error(w, "No permitted session", 409)
+				return
+			}
+			if err := l.store(l.secret, enabled); err != nil {
+				h.mu.Unlock()
+				http.Error(w, "Cannot save input preference", 500)
+				return
+			}
+			if h.active != nil {
+				h.active.input.allow(enabled)
+			}
+			h.mu.Unlock()
 		case "toggle":
 			h.mu.Lock()
 			if c := h.active; c != nil && !h.opts.Demo {
@@ -122,6 +154,9 @@ func server(handler http.Handler) *http.Server {
 func main() {
 	user.NewProc("SetProcessDpiAwarenessContext").Call(^uintptr(3))
 	var o options
+	site := flag.String("site", "", "trusted HTTPS origin for a hosted receiver")
+	register := flag.Bool("startup", false, "enable sign-in startup after entering resident mode")
+	resident := flag.Bool("resident", false, "run a hosted receiver in the notification area")
 	guardMode := flag.Bool("guard", false, "internal display guard")
 	inspect := flag.Bool("list", false, "list display paths")
 	probe := flag.Bool("probe-display", false, "briefly extend and restore a disconnected MTT display")
@@ -166,6 +201,18 @@ func main() {
 	}
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		log.Fatal("FFmpeg missing from PATH")
+	}
+	if *register && !*resident {
+		log.Fatal("-startup requires -resident")
+	}
+	if *resident || *site != "" {
+		if !ip.IsLoopback() || *offerCA || *issuer != "" || *cert != "" || *key != "" {
+			log.Fatal("hosted pairing cannot use LAN server flags")
+		}
+		if e := runResident(o, *site, *only, *resident, *noOpen, *register, *duration); e != nil {
+			log.Fatal(e)
+		}
+		return
 	}
 	if *offerCA && *issuer == "" {
 		log.Fatal("-offer-ca requires -temporary-ca")

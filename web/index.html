@@ -8,6 +8,10 @@
     />
     <meta name="color-scheme" content="light dark" />
     <title>Yoripane</title>
+    <link rel="manifest" href="/app.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#14393a" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
@@ -94,9 +98,11 @@
           </svg>
         </div>
         <form id="form">
-          <p class="label">Pair with Windows</p>
-          <h1>Extend your<br />workspace.</h1>
-          <label for="code">Enter the 8-digit code shown on your PC.</label>
+          <p id="step" class="label">Pair with Windows</p>
+          <h1 id="heading">Extend your<br />workspace.</h1>
+          <label id="help" for="code"
+            >Enter the 8-digit code shown on your PC.</label
+          >
           <input
             id="code"
             type="text"
@@ -107,13 +113,29 @@
             placeholder="00000000"
             required
           />
-          <button id="connect">
+          <button id="scan" type="button" class="sub" hidden>
+            QR コードを読み取る
+          </button>
+          <video id="scanner" playsinline muted hidden></video>
+          <label id="rememberRow" hidden
+            ><input type="checkbox" id="remember" />この iPad
+            に保存する（共用端末ではオフ）</label
+          ><button id="connect">
             Connect display <span aria-hidden="true">→</span>
           </button>
+          <button id="forget" type="button" hidden class="sub">
+            保存した PC を削除
+          </button>
+          <p id="install" hidden>
+            Safari
+            の共有メニューから「ホーム画面に追加」を選べます。追加後に初回のペアリングを行ってください。
+          </p>
           <p role="status" id="notice"></p>
         </form>
       </main>
-      <footer>Yoripane for web<span>Local network only</span></footer>
+      <footer>
+        Yoripane for web<span id="footerMode">Local network only</span>
+      </footer>
     </section>
     <section hidden id="live">
       <video id="video" autoplay muted playsinline></video>
