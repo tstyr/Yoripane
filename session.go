@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -75,7 +76,8 @@ func (h *host) status() state {
 		s.Code = ""
 	}
 	if l := h.display; l != nil {
-		s.Size = fmt.Sprintf("%d × %d", l.W, l.H)
+		w, hgt := h.opts.size(l.screen)
+		s.Size = fmt.Sprintf("%d × %d", w, hgt)
 	}
 	if c := h.active; c != nil {
 		s.Phase = "Connecting"
@@ -170,6 +172,7 @@ func (h *host) connect(key, ip string, offer webrtc.SessionDescription) (webrtc.
 			stop()
 		}
 	})
+	var lastReport atomic.Int64
 	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
 		if dc.Label() != "control-v1" {
 			_ = dc.Close()
@@ -188,6 +191,8 @@ func (h *host) connect(key, ip string, offer webrtc.SessionDescription) (webrtc.
 				return
 			}
 			switch string(m.Data) {
+			case "pulse":
+				_ = dc.SendText("ack")
 			case "ping":
 				c.beat.Store(time.Now().Unix())
 				_ = dc.SendText("pong")
@@ -195,11 +200,19 @@ func (h *host) connect(key, ip string, offer webrtc.SessionDescription) (webrtc.
 				c.quit.Store(true)
 				stop()
 			default:
+				if h.opts.Diagnostics && len(m.Data) > 0 && m.Data[0] == '[' {
+					now := time.Now().Unix()
+					var stats []int
+					if json.Unmarshal(m.Data, &stats) == nil && len(stats) == 5 && lastReport.Swap(now) != now {
+						log.Printf("rx fps=%d buffer_ms=%d decode_ms=%d control_ms=%d lost_total=%d", stats[0], stats[1], stats[2], stats[3], stats[4])
+					}
+					return
+				}
 				c.input.handle(m.Data)
 			}
 		})
 	})
-	track, e := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"}, "screen", "yoripane")
+	track, e := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"}, "screen", "yoripane")
 	if e != nil {
 		return webrtc.SessionDescription{}, "", e
 	}
@@ -268,7 +281,7 @@ func (h *host) finish(c *connection) {
 		}
 	})
 }
-func (h *host) run(c *connection, track *webrtc.TrackLocalStaticSample, opened <-chan struct{}) {
+func (h *host) run(c *connection, track *webrtc.TrackLocalStaticRTP, opened <-chan struct{}) {
 	defer h.finish(c)
 	select {
 	case <-opened:
@@ -302,6 +315,8 @@ func (h *host) run(c *connection, track *webrtc.TrackLocalStaticSample, opened <
 	go func() {
 		t := time.NewTicker(time.Second)
 		defer t.Stop()
+		prev := time.Now()
+		var last uint64
 		for {
 			select {
 			case <-c.ctx.Done():
@@ -311,6 +326,13 @@ func (h *host) run(c *connection, track *webrtc.TrackLocalStaticSample, opened <
 				c.stop()
 				return
 			case <-t.C:
+				if h.opts.Diagnostics {
+					now := time.Now()
+					n := c.frames.Load()
+					log.Printf("sent %.1f fps", float64(n-last)/now.Sub(prev).Seconds())
+					prev = now
+					last = n
+				}
 				if time.Now().Unix()-c.beat.Load() > 9 {
 					c.stop()
 					return
@@ -318,12 +340,15 @@ func (h *host) run(c *connection, track *webrtc.TrackLocalStaticSample, opened <
 			}
 		}
 	}()
+	var clock videoClock
 	err := o.stream(c.ctx, l.screen, func(m media.Sample) error {
 		if c.ctx.Err() != nil {
 			return c.ctx.Err()
 		}
-		if e := track.WriteSample(m); e != nil {
-			return e
+		for _, packet := range clock.packets(time.Now(), m.Data) {
+			if e := track.WriteRTP(packet); e != nil {
+				return e
+			}
 		}
 		c.frames.Add(1)
 		c.bytes.Add(uint64(len(m.Data)))

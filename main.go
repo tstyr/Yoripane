@@ -75,7 +75,7 @@ func (h *host) client() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"answer": answer, "ticket": key, "nativeTouch": !h.opts.MouseTouch})
+		_ = json.NewEncoder(w).Encode(map[string]any{"answer": answer, "ticket": key, "nativeTouch": !h.opts.MouseTouch, "diagnostics": h.opts.Diagnostics})
 	})
 	return m
 }
@@ -134,10 +134,12 @@ func main() {
 	issuer := flag.String("temporary-ca", "", "write a new 8-hour public issuer (.cer) for a test session")
 	only := flag.String("peer", "", "only serve this receiver IPv4")
 	noOpen := flag.Bool("no-open", false, "skip opening the local console")
+	flag.BoolVar(&o.Diagnostics, "diagnostics", false, "print local video timings, including receiver counters, to the console")
 	flag.BoolVar(&o.MouseTouch, "mouse-touch", false, "use mouse emulation for fingers instead of Windows touch")
 	flag.BoolVar(&o.Demo, "demo", false, "use a synthetic pattern, disable input")
+	flag.IntVar(&o.Width, "max-width", 1280, "downscale capture to this even pixel width (0 keeps the native mode)")
 	flag.IntVar(&o.FPS, "fps", 60, "maximum frame rate (15-60)")
-	flag.IntVar(&o.Mbps, "mbps", 14, "H.264 target Mbps (2-50)")
+	flag.IntVar(&o.Mbps, "mbps", 5, "H.264 target Mbps (2-50)")
 	flag.StringVar(&o.Encoder, "encoder", "auto", "auto, h264_amf, h264_nvenc, h264_qsv or libx264")
 	flag.Parse()
 	if runtime.GOARCH != "amd64" {
@@ -159,7 +161,7 @@ func main() {
 	if !localIP(ip) || ip.String() != *address || *port < 1 || *port > 65535 {
 		log.Fatal("use a private IPv4 or loopback and valid port")
 	}
-	if o.FPS < 15 || o.FPS > 60 || o.Mbps < 2 || o.Mbps > 50 || (o.Encoder != "auto" && codecs[o.Encoder] == nil) {
+	if (o.Width != 0 && (o.Width < 640 || o.Width > 7680 || o.Width%2 != 0)) || o.FPS < 15 || o.FPS > 60 || o.Mbps < 2 || o.Mbps > 50 || (o.Encoder != "auto" && codecs[o.Encoder] == nil) {
 		log.Fatal("invalid video options")
 	}
 	if _, err := exec.LookPath("ffmpeg"); err != nil {

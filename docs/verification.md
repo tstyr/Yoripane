@@ -24,6 +24,14 @@ Use PowerShell 7 to run `./scripts/display-check.ps1` during an active MTT sessi
 
 A local Chrome test sent two simultaneous contacts through the WebRTC data channel. A registered Win32 test window on the virtual display received WM_TOUCH with two independent contact IDs, motion and lift events. A subsequent iPad session on Wi-Fi reached two simultaneous contacts in the Windows test panel. It received 1,532 WM_TOUCH messages, including stationary updates. This count measures input messages, not rendered frames. App-specific gesture behavior and ten-finger operation remain unverified. Run `./scripts/touch-panel.ps1` in PowerShell 7 during an active connection to see current positions, peak simultaneous contacts and distance. Only enable input for a test device you control. Disable input afterward. Apps decide how to interpret these events.
 
+## Interactive preset on an iPad
+
+An initial full-width software path exhibited noticeable stalls. A later Wi-Fi run kept a 1920 × 1080 workspace, scaled capture to 1280 × 720, selected h264_amf at a 5 Mbps target with a 60 fps ceiling and used elapsed-time RTP timestamps. The user reported better interaction. Several variables changed together, so this does not establish the contribution of each change.
+
+For the first 60 complete one-second receiver reports after startup with a moving test window, decoded FPS averaged 54.2 (range 50–57). Median reported jitter-buffer delay was 18 ms, median decode time 5 ms and median control-channel round trip 7 ms. Reported cumulative packet loss stayed at zero. These are browser counters rounded per interval. They neither measure final presentation rate nor establish finger-to-glass latency. This short trial does not predict full-resolution or sustained performance.
+
+Use `-diagnostics` to have the receiver send numeric video and control counters to the paired PC once per second. An unavailable receiver value is logged as -1. No third-party telemetry. Avoid publishing raw console logs.
+
 ## Reproduction
 
 Run the README checks. Record each renderer and encoder independently. For motion, move a non-sensitive animated window onto the test target. Inspect receiver stats, host throughput, Windows Task Manager GPU engines and CPU. Verify release after explicit disconnect, network loss beyond the grace period, host termination and client sleep. Compare the active monitor layout before and after each trial. Do not include private desktop captures in public results.
