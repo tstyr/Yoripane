@@ -43,11 +43,15 @@ jobs:
           path: scratch
       - run: go build -trimpath -o scratch/Yoripane.exe .
       - run: ./scripts/setup-check.ps1 -Setup (Get-Item scratch/Yoripane-*-Setup-x64.exe).FullName -Disposable
+      - name: Pictures of the setup pages
+        run: ./scripts/setup-picture.ps1 -Setup (Get-Item scratch/Yoripane-*-Setup-x64.exe).FullName
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: always()
         with:
-          name: setup-log
-          path: scratch/setup.log
+          name: setup-review
+          path: |
+            scratch/setup.log
+            scratch/setup-*.png
   desktop:
     runs-on: windows-latest
     timeout-minutes: 15

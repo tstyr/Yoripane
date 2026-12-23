@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.3.0-preview.1
+
+- Return the PC mouse pointer to its previous position after a tablet touch. Movement at the PC takes priority. Treat a pen like a finger.
+- Rebuild on-screen typing. Send confirmed IME text, stop dropping Japanese text longer than about 21 characters, support Backspace on Android keyboards and pasted lines, and keep the bar and the tapped place above the keyboard. Add Esc, Tab, Ctrl, Shift, Alt, arrows, Home, End and Delete.
+- Add easy connection for a trusted home LAN. Setup no longer needs a hosted receiver URL. Scan the QR to connect.
+- Explain disabled input, a missing text target and display errors on the tablet. Show startup errors in a dialog. Use Japanese in the tray menu and the easy mode pages.
+- Keep the tablet awake during a session where the browser permits it.
+- Build, install, check and publish the installer in GitHub Actions.
+
 ## 0.2.0-preview.1
 
 - Add a Windows x64 installer with verified dependency downloads, setup-time virtual display provisioning and a scoped firewall exception.

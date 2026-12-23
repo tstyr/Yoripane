@@ -1,17 +1,18 @@
 # Yoripane
 
-**[Windows 11 x64 セットアップ](https://github.com/tstyr/Yoripane/releases/download/v0.2.0-preview.1/Yoripane-0.2.0-preview.1-Setup-x64.exe)**　[日本語の使い方・トラブル対処](README.ja.md)
+**[Windows 11 x64 セットアップ](https://github.com/tstyr/Yoripane/releases/download/v0.3.0-preview.1/Yoripane-0.3.0-preview.1-Setup-x64.exe)**　[日本語の使い方・トラブル対処](README.ja.md)
 
-初回は配布元から受け取った受信サイトの URL を入力します。FFmpeg と未導入の仮想ディスプレイドライバーをセットアップが準備します。PC に表示された QR を iPad で読み取ると接続できます。IP 入力は不要です。
+セットアップを実行し、PC に表示された QR を同じ Wi-Fi の iPad で読み取るだけで使えます。URL や IP アドレスの入力は不要です。
 
 ## Quick start for iPad
 
-1. Obtain the trusted Yoripane receiver **site URL** from your distributor, or [deploy one](docs/home.md). This build has no default service. Connect both devices to a trusted LAN with internet access.
-2. Quit older copies. Download the [Windows 11 x64 installer](https://github.com/tstyr/Yoripane/releases/tag/v0.2.0-preview.1). This unsigned development preview requires administrator access during setup. Enter your HTTPS origin once. Setup downloads FFmpeg, adds a missing MTT virtual display adapter and configures a local-subnet UDP rule. See [setup details](docs/installer.md).
-3. Launch Yoripane from Start. Scan the QR **inside the PC page** with the iPad camera, then tap **ペアリングして接続**. The address bar on Windows is a private console for that PC. No IP entry, certificate profile or command line is needed.
-4. Move a window with Windows + Shift + Arrow. Input starts disabled. Grant it from the PC only for a trusted tablet. Choose **••• → 切断** to disconnect.
+1. Download and open the [Windows 11 x64 installer](https://github.com/tstyr/Yoripane/releases/tag/v0.3.0-preview.1). This development preview is unsigned, so Windows SmartScreen shows a warning. It needs administrator access once. Keep **かんたん接続 (easy connection)** selected. Setup downloads FFmpeg, adds a missing MTT virtual display adapter and opens two scoped firewall rules. See [setup details](docs/installer.md).
+2. Launch Yoripane from Start and scan the QR with the iPad camera on the same Wi-Fi. It connects by itself. No site, certificate, IP entry or command line is needed.
+3. Move a window with Windows + Shift + Arrow. Input starts disabled. Choose **入力を許可** on the PC only for a trusted tablet. Choose **••• → 切断** to disconnect.
 
-For Home Screen use, add the site in Safari, launch the installed app and scan the QR inside it. Save a key only on your own device. Right-click the tray icon for **Start at sign-in**.
+Easy connection serves the page over plain HTTP and is only for a trusted home network. For a Home Screen app, remembered pairing or a stricter setup, choose the [hosted HTTPS receiver](docs/home.md) in the installer instead.
+
+After a touch the PC's mouse pointer returns to where it was. Tapping still moves keyboard focus to the tapped window. Tap a text field, then the keyboard button at the top right to type. Japanese and other converted text is sent when confirmed. The bar adds Esc, Tab, Ctrl, Shift, Alt and arrows.
 
 During playback, open **••• → 画質設定** to select the capture width, frame rate ceiling and target bitrate. Press **適用** to apply. The receiver remembers successful settings in local browser storage. Switching restarts the encoder briefly while retaining the virtual desktop.
 
@@ -41,7 +42,7 @@ The host opens a local management page. Open [the receiver](http://127.0.0.1:481
 1. Use a trusted, signed installation of [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) exposing one **MTT1337** monitor. In Windows Display settings leave that virtual monitor disconnected. Keep your physical monitor active. Avoid other software controlling the same target.
 2. Run `.\scratch\Yoripane.exe -list`. Look for `active=false MTT=true`. Optional `-probe-display` briefly activates and restores it. Start the host without `-demo` for local verification.
 3. For a tablet choose [direct LAN setup](docs/lan.md) or the [Home Screen receiver and Windows tray](docs/home.md). Scan the QR or enter the code. Move a window onto the new desktop using Windows display settings to check its position. The host shows sent FPS and bitrate. Receiver controls include full screen, a keyboard field and WebRTC statistics.
-4. Input starts off. **Allow input** sends fingers as Windows touch contacts. Try one-finger scrolling or two-finger zoom in a touch-aware app. Windows may translate touches into clicks for older software. The receiver also supports a physical mouse and limited text and navigation keys. Use only with a trusted device. Disconnect from either side. A dropped session holds the screen for 12 seconds after loss is detected.
+4. Input starts off. **Allow input** sends fingers as Windows touch contacts. Try one-finger scrolling or two-finger zoom in a touch-aware app. Windows may translate touches into clicks for older software. The receiver also supports a physical mouse, text, navigation keys and Ctrl, Alt or Shift with a letter or digit. Use only with a trusted device. Disconnect from either side. A dropped session holds the screen for 12 seconds after loss is detected.
 
 ## Video controls
 
@@ -52,6 +53,7 @@ The host opens a local management page. Open [the receiver](http://127.0.0.1:481
 | -diagnostics | off | Print receiver and sender counters locally |
 | -mbps | 5 | Target bitrate, 2–50 |
 | -encoder | auto | Probe h264_amf, h264_nvenc, h264_qsv, libx264 |
+| -lan | off | Serve the receiver over HTTP to attached private networks |
 | -peer | unrestricted private peers | Limit the receiver to one IPv4 address |
 | -mouse-touch | off | Use mouse emulation for fingers in legacy applications |
 | -duration | 0 | Optional time limit such as 20m |
@@ -60,7 +62,7 @@ The default profile keeps the Windows workspace at its original size and reduces
 
 ## Architecture and validation
 
-An independent Windows guard temporarily attaches the dormant display. FFmpeg captures the selected HMONITOR, then Pion sends H.264 over WebRTC. A control data channel handles input. A separate loopback console manages access. Direct mode runs offline. Optional hosted pairing uses a trusted HTTPS receiver and a WebSocket relay for encrypted signaling. Media and controls still travel directly over the LAN.
+An independent Windows guard temporarily attaches the dormant display. FFmpeg captures the selected HMONITOR, then Pion sends H.264 over WebRTC. A control data channel handles input. A separate loopback console manages access. Direct and easy LAN modes run offline. Optional hosted pairing uses a trusted HTTPS receiver and a WebSocket relay for encrypted signaling. Media and controls still travel directly over the LAN.
 
 ```powershell
 go test .
@@ -69,9 +71,10 @@ npm ci --ignore-scripts
 npm run check
 .\scripts\notices.ps1
 npm run smoke
+npm run keyboard
 ```
 
-The smoke test uses installed Chrome, FFmpeg and the built executable. Use `npm run smoke -- --real` only on a suitable test PC. Adding `--crash` terminates the test host. Verify recovery with `-list`. See [validation notes](docs/verification.md).
+The smoke and keyboard tests use installed Chrome, FFmpeg and the built executable. The keyboard test also needs a private LAN address. Use `npm run smoke -- --real` only on a suitable test PC. Adding `--crash` terminates the test host. Verify recovery with `-list`. See [validation notes](docs/verification.md).
 
 ## What remains
 
