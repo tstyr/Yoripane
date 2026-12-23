@@ -48,7 +48,7 @@ $btn.Add_Click({$btn.Text='Tap received';$btn.ForeColor=[Drawing.Color]::Aquamar
 $form.Controls.Add($btn)
 $watch=[Diagnostics.Stopwatch]::StartNew()
 $timer=[Windows.Forms.Timer]::new()
-$timer.Interval=33
+$timer.Interval=10
 $timer.Add_Tick({
  if($watch.Elapsed.TotalSeconds -gt $Seconds -or [Windows.Forms.Screen]::FromControl($form).DeviceName -ne $name){$form.Close();return}
  $ball.Left=[int](306-264*[Math]::Cos($watch.Elapsed.TotalSeconds*2))

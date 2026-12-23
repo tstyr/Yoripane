@@ -33,13 +33,15 @@ The host opens a local management page. Open [the receiver](http://127.0.0.1:481
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | -fps | 60 | Capture ceiling, 15–60 |
-| -mbps | 14 | Target bitrate, 2–50 |
+| -max-width | 1280 | Stream width cap. Use 0 for native pixels |
+| -diagnostics | off | Print receiver and sender counters locally |
+| -mbps | 5 | Target bitrate, 2–50 |
 | -encoder | auto | Probe h264_amf, h264_nvenc, h264_qsv, libx264 |
 | -peer | unrestricted private peers | Limit the receiver to one IPv4 address |
 | -mouse-touch | off | Use mouse emulation for fingers in legacy applications |
 | -duration | 0 | Optional time limit such as 20m |
 
-Try `-fps 30 -mbps 8 -encoder libx264` if hardware output stalls. Static desktop FPS can drop naturally. Use a trusted FFmpeg build and watch CPU load on software encoding.
+The default profile keeps the Windows workspace at its original size and reduces the video resolution to prioritize responsiveness. For sharper text try `-max-width 0 -mbps 14`. For software fallback try `-fps 30 -encoder libx264`. Static desktop FPS can drop naturally. Use a trusted FFmpeg build and watch CPU load on software encoding.
 
 ## Architecture and validation
 

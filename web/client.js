@@ -5,6 +5,10 @@ const video = $("video"),
 const preset = location.hash.slice(1);
 history.replaceState(null, "", "/");
 if (/^\d{8}$/.test(preset)) code.value = preset;
+let report = false;
+let pulse = 0,
+  ack = 0,
+  prior = null;
 let pc,
   dc,
   ticket = "",
@@ -64,6 +68,10 @@ async function connect(key) {
     if (pc === peer) retry();
   };
   channel.onmessage = (e) => {
+    if (e.data === "ack" && pulse) {
+      ack = performance.now() - pulse;
+      pulse = 0;
+    }
     if (e.data === "pong") lastPong = Date.now();
   };
   channel.onclose = check;
@@ -82,6 +90,13 @@ async function connect(key) {
   };
   peer.ontrack = (e) => {
     if (pc === peer) {
+      try {
+        if ("jitterBufferTarget" in e.receiver)
+          e.receiver.jitterBufferTarget = 0;
+        if ("playoutDelayHint" in e.receiver) e.receiver.playoutDelayHint = 0;
+      } catch {}
+      prior = null;
+      pulse = 0;
       video.srcObject = new MediaStream([e.track]);
       video.play().catch(() => {});
     }
@@ -114,6 +129,7 @@ async function connect(key) {
     if (!r.ok) throw Error();
     const answer = await r.json();
     ticket = answer.ticket;
+    report = answer.diagnostics === true;
     nativeTouch = answer.nativeTouch === true;
     await peer.setRemoteDescription(answer.answer);
   } catch {
@@ -332,14 +348,38 @@ function release() {
 video.onpointercancel = release;
 window.onblur = release;
 setInterval(async () => {
-  if (!pc || live.hidden || $("more").hidden) return;
-  const stats = await pc.getStats();
+  if (!pc || live.hidden || (!report && $("more").hidden)) return;
+  if (!pulse || performance.now() - pulse > 4000) {
+    pulse = performance.now();
+    send("pulse");
+  }
+  const source = pc;
+  const stats = await source.getStats();
+  if (source !== pc) return;
+  let queue = "–",
+    decode = "–";
   let fps = 0,
     rtt = "–",
     lost = 0;
   stats.forEach((s) => {
     if (s.type === "inbound-rtp" && s.kind === "video") {
       fps = s.framesPerSecond || 0;
+      if (prior) {
+        const n = s.framesDecoded - prior.framesDecoded;
+        const elapsed = s.timestamp - prior.timestamp;
+        if (elapsed > 0 && n >= 0) fps = Math.round((n * 1000) / elapsed);
+        const count =
+          s.jitterBufferEmittedCount - prior.jitterBufferEmittedCount;
+        if (count > 0)
+          queue = Math.round(
+            (1000 * (s.jitterBufferDelay - prior.jitterBufferDelay)) / count,
+          );
+        if (n > 0 && s.totalDecodeTime != null)
+          decode = Math.round(
+            (1000 * (s.totalDecodeTime - prior.totalDecodeTime)) / n,
+          );
+      }
+      prior = s;
       lost = s.packetsLost;
     }
     if (
@@ -349,6 +389,23 @@ setInterval(async () => {
     )
       rtt = Math.round(s.currentRoundTripTime * 1000);
   });
+  if (report)
+    send(
+      [fps, queue, decode, Math.round(ack), lost].map((n) =>
+        Number.isFinite(n) ? Math.round(n) : -1,
+      ),
+    );
   $("stats").textContent =
-    fps + " fps · " + rtt + " ms RTT · " + lost + " lost";
+    fps +
+    " fps · " +
+    rtt +
+    " ms RTT · " +
+    lost +
+    " lost\n" +
+    queue +
+    " ms buffer · " +
+    decode +
+    " ms decode\n" +
+    Math.round(ack) +
+    " ms control round trip";
 }, 1000);

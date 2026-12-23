@@ -14,9 +14,9 @@ import (
 )
 
 type options struct {
-	FPS, Mbps        int
-	Encoder          string
-	Demo, MouseTouch bool
+	FPS, Mbps, Width              int
+	Encoder                       string
+	Demo, MouseTouch, Diagnostics bool
 }
 
 var codecs = map[string][]string{
@@ -26,23 +26,34 @@ var codecs = map[string][]string{
 	"libx264":    {"-profile:v", "baseline", "-preset", "ultrafast", "-tune", "zerolatency"},
 }
 
+func (o options) size(s screen) (int32, int32) {
+	if o.Width == 0 || s.W <= int32(o.Width) {
+		return s.W, s.H
+	}
+	w := int32(o.Width)
+	return w, max(2, ((s.H*w+s.W)/(2*s.W))*2)
+}
 func (o options) args(s screen, probe bool) []string {
 	fps := strconv.Itoa(o.FPS)
+	w, h := o.size(s)
 	rate := strconv.Itoa(o.Mbps) + "M"
 	a := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
 	if probe || o.Demo {
 		if !probe {
 			a = append(a, "-re", "-readrate_initial_burst", "0", "-readrate_catchup", "1")
 		}
-		a = append(a, "-f", "lavfi", "-i", fmt.Sprintf("testsrc2=size=%dx%d:rate=%d", s.W, s.H, o.FPS), "-vf", "format=nv12")
+		a = append(a, "-f", "lavfi", "-i", fmt.Sprintf("testsrc2=size=%dx%d:rate=%d", w, h, o.FPS), "-vf", "format=nv12")
 	} else {
 		f := fmt.Sprintf("gfxcapture=hmonitor=%d:max_framerate=%s:capture_cursor=1", s.Handle, fps)
+		if w != s.W {
+			f += fmt.Sprintf(":width=%d:height=%d:resize_mode=scale", w, h)
+		}
 		f += ",hwdownload,format=bgra,format=nv12"
-		a = append(a, "-filter_complex", f)
+		a = append(a, "-filter_complex_threads", "3", "-filter_complex", f)
 	}
 	a = append(a, "-an", "-c:v", o.Encoder)
 	a = append(a, codecs[o.Encoder]...)
-	a = append(a, "-force_key_frames", "expr:gte(t,prev_forced_t+1)+isnan(prev_forced_t)", "-g", fps, "-bf", "0", "-b:v", rate, "-maxrate", rate, "-bufsize", rate, "-fps_mode", "passthrough", "-bsf:v", "h264_metadata=aud=insert")
+	a = append(a, "-force_key_frames", "expr:gte(t,prev_forced_t+1)+isnan(prev_forced_t)", "-g", fps, "-bf", "0", "-b:v", rate, "-maxrate", rate, "-bufsize", strconv.Itoa(o.Mbps*100)+"k", "-fps_mode", "passthrough", "-bsf:v", "h264_metadata=aud=insert")
 	if probe {
 		return append(a, "-frames:v", "3", "-f", "h264", "pipe:1")
 	}

@@ -304,3 +304,7 @@ nav button,
     margin: 4px 0 12px;
   }
 }
+#stats {
+  white-space: pre-line;
+  line-height: 1.65;
+}
