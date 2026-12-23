@@ -77,6 +77,7 @@ try {
       mode: await admin.locator("#mode").textContent(),
     });
     assert.ok(b[2] > 0);
+    if (!real) assert.ok(b[2] > a[2], "Test pattern playback stalled");
     assert.equal(await admin.locator("#phase").textContent(), "Live");
     if (!real) {
       assert.equal(await admin.locator("#allow").isVisible(), false);

@@ -6,7 +6,7 @@
 
 ![Yoripane receiver pairing screen captured in Chrome](docs/receiver.png)
 
-**Developer preview for Windows 11 x64.** Tested with a real 1920 × 1080 virtual output and Chrome on the same PC. A user confirmed a moving test window on a physical iPad over Wi-Fi. Broad compatibility and 2360 × 1640 at 60 fps remain validation targets. The monitor driver must be installed separately. Do not use around sensitive content.
+**Developer preview for Windows 11 x64.** Tested with a real 1920 × 1080 virtual output and Chrome on the same PC. A user confirmed a moving test window on a physical iPad over Wi-Fi. A Windows test window also registered two simultaneous touches from the iPad. Broad compatibility and 2360 × 1640 at 60 fps remain validation targets. The monitor driver must be installed separately. Do not use around sensitive content.
 
 ## Try it locally
 
@@ -26,7 +26,7 @@ The host opens a local management page. Open [the receiver](http://127.0.0.1:481
 1. Use a trusted, signed installation of [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) exposing one **MTT1337** monitor. In Windows Display settings leave that virtual monitor disconnected. Keep your physical monitor active. Avoid other software controlling the same target.
 2. Run `.\scratch\Yoripane.exe -list`. Look for `active=false MTT=true`. Optional `-probe-display` briefly activates and restores it. Start the host without `-demo` for local verification.
 3. For a tablet follow [LAN setup](docs/lan.md). Scan the QR or enter the code. Move a window onto the new desktop using Windows display settings to check its position. The host shows sent FPS and bitrate. Receiver controls include full screen, a keyboard field and WebRTC statistics.
-4. Input starts off. **Allow input** enables mouse emulation, single-finger tap and drag, two-finger scrolling and limited text and navigation keys. Use only with a trusted device. Disconnect from either side. A dropped session holds the screen for 12 seconds after loss is detected.
+4. Input starts off. **Allow input** sends fingers as Windows touch contacts. Try one-finger scrolling or two-finger zoom in a touch-aware app. Windows may translate touches into clicks for older software. The receiver also supports a physical mouse and limited text and navigation keys. Use only with a trusted device. Disconnect from either side. A dropped session holds the screen for 12 seconds after loss is detected.
 
 ## Video controls
 
@@ -36,6 +36,7 @@ The host opens a local management page. Open [the receiver](http://127.0.0.1:481
 | -mbps | 14 | Target bitrate, 2–50 |
 | -encoder | auto | Probe h264_amf, h264_nvenc, h264_qsv, libx264 |
 | -peer | unrestricted private peers | Limit the receiver to one IPv4 address |
+| -mouse-touch | off | Use mouse emulation for fingers in legacy applications |
 | -duration | 0 | Optional time limit such as 20m |
 
 Try `-fps 30 -mbps 8 -encoder libx264` if hardware output stalls. Static desktop FPS can drop naturally. Use a trusted FFmpeg build and watch CPU load on software encoding.
@@ -59,7 +60,7 @@ The smoke test uses installed Chrome, FFmpeg and the built executable. Use `npm 
 
 - Expand Safari and Chrome testing on physical tablets, perform long runs, measure latency and address intermittent stalls.
 - Improve GPU transfer, frame timing and bitrate adaptation. Test additional GPU vendors.
-- Support per-session display creation, mode selection, DPI and rotation changes, native touch and a signed installation flow. Today Windows supplies the existing mode, the browser fits the video and topology changes can end a session.
+- Support per-session display creation, mode selection, DPI and rotation changes and a signed installation flow. Today Windows supplies the existing mode, the browser fits the video and topology changes can end a session.
 - Improve Windows controls, accessibility and keyboard handling. There is no tray agent or automatic firewall configuration.
 
 Original code and illustration are [MIT licensed](LICENSE). FFmpeg and driver binaries are separate. See [licensing notes](docs/design.md) before redistribution.
