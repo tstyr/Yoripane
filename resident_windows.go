@@ -17,7 +17,7 @@ import (
 )
 
 func runResident(o options, site, peer string, resident, noOpen, register bool, duration time.Duration) error {
-	if !localIP(net.ParseIP(peer)) || net.ParseIP(peer).String() != peer {
+	if !validReceiver(peer) {
 		return errors.New("specify the tablet's IPv4 address with -peer")
 	}
 	if resident {
@@ -64,6 +64,9 @@ func runResident(o options, site, peer string, resident, noOpen, register bool, 
 		}
 		ack := make(chan error, 1)
 		cmd := startupCommand("-site", l.site, "-peer", peer)
+		if _, bin := installedDefaults(); bin != "" && peer == "auto" {
+			cmd = startupCommand()
+		}
 		go tray(ctx, stop, panel, cmd, h, ack)
 		if e := <-ack; e != nil {
 			return e

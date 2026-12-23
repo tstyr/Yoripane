@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 const secret = location.hash.slice(1) || sessionStorage.admin;
 history.replaceState(null, "", "/");
 if (secret) sessionStorage.admin = secret;
+let offlineSince = 0;
 let last,
   busy = false;
 async function update(op = "status") {
@@ -52,6 +53,12 @@ async function update(op = "status") {
       s.Mbps +
       " Mbps";
     $("problem").textContent = s.Problem;
+    if (s.Remote && ready && !s.Online) {
+      if (!offlineSince) offlineSince = Date.now();
+      if (Date.now() - offlineSince > 9000)
+        $("problem").textContent =
+          "受信サイトに接続できません。インターネットと設定した URL を確認してください。URL の変更はセットアップを再実行してください。";
+    } else offlineSince = 0;
     if (s.Remote) {
       document.body.classList.add("relay");
       $("network").textContent = "接続にはインターネットが必要です";
@@ -77,7 +84,7 @@ async function update(op = "status") {
         $("phase").textContent = s.Online ? "待機中" : "接続サービスに接続中…";
         $("title").textContent = "iPad と接続";
         $("hint").textContent =
-          "iPad の Safari で下記 URL を開き、ホーム画面に追加します。追加したアプリでこの QR を読み取ってください。";
+          "同じ Wi-Fi に接続した iPad のカメラで QR を読み取り、「ペアリングして接続」を押してください。";
         $("mode").textContent = "QR と接続キーは共有しないでください。";
         $("revoke").textContent = "ペアリングを解除してキーを更新";
       }
@@ -102,8 +109,7 @@ async function update(op = "status") {
         true;
     $("qr").removeAttribute("src");
     $("digits").textContent = "";
-    $("problem").textContent =
-      "Host unavailable. Reopen the console from the PC.";
+    $("problem").textContent = "PC で Yoripane を開き直してください。";
   } finally {
     busy = false;
   }
@@ -112,7 +118,7 @@ $("trust").onclick = () => {
   if ($("trust").dataset.saved === "true") update("clear-input");
   else if (
     confirm(
-      "このキーと指定 IP を使う端末に、今後も Windows のタッチとキーボード操作を許可します。共用端末には許可しないでください。続行しますか？",
+      "このキーを持つ接続可能な端末に、今後も Windows のタッチとキーボード操作を許可します。共用端末には許可しないでください。続行しますか？",
     )
   )
     update("trust-input");

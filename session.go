@@ -87,6 +87,9 @@ func (h *host) status() state {
 		s.Phase = "Reconnecting"
 		s.Code = ""
 	}
+	if s.Peer == "auto" {
+		s.Peer = "ペアリング済み端末"
+	}
 	if l := h.display; l != nil {
 		w, hgt := h.opts.size(l.screen)
 		s.Size = fmt.Sprintf("%d × %d", w, hgt)
@@ -160,9 +163,27 @@ func (h *host) connectLocked(key, ip string, local net.IP, offer webrtc.SessionD
 	}
 	var se webrtc.SettingEngine
 	se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4})
-	se.SetIncludeLoopbackCandidate(local.IsLoopback())
-	se.SetIPFilter(func(a net.IP) bool { return a.Equal(local) })
-	se.SetRemoteIPFilter(func(a net.IP) bool { return a.Equal(net.ParseIP(ip)) })
+	var subnet networks
+	if ip == "auto" {
+		subnet = attached()
+		if len(subnet) == 0 {
+			h.problem = "Wi-Fi または有線 LAN への接続を確認してください。"
+			return webrtc.SessionDescription{}, "", errors.New("no LAN interface")
+		}
+		se.SetIPFilter(func(a net.IP) bool {
+			for _, n := range subnet {
+				if n.IP.Equal(a) {
+					return true
+				}
+			}
+			return false
+		})
+		se.SetRemoteIPFilter(func(a net.IP) bool { return subnet.permits(nil, a) })
+	} else {
+		se.SetIncludeLoopbackCandidate(local.IsLoopback())
+		se.SetIPFilter(func(a net.IP) bool { return a.Equal(local) })
+		se.SetRemoteIPFilter(func(a net.IP) bool { return a.Equal(net.ParseIP(ip)) })
+	}
 	se.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
 	se.SetLite(true)
 	if err := se.SetEphemeralUDPPortRange(48200, 48209); err != nil {
@@ -201,6 +222,14 @@ func (h *host) connectLocked(key, ip string, local net.IP, offer webrtc.SessionD
 			return
 		}
 		dc.OnOpen(func() {
+			if ip == "auto" {
+				pair, err := pc.SCTP().Transport().ICETransport().GetSelectedCandidatePair()
+				if err != nil || pair == nil || !subnet.permits(net.ParseIP(pair.Local.Address), net.ParseIP(pair.Remote.Address)) {
+					c.quit.Store(true)
+					stop()
+					return
+				}
+			}
 			c.beat.Store(time.Now().Unix())
 			select {
 			case opened <- struct{}{}:
@@ -337,6 +366,9 @@ func (h *host) run(c *connection, track *webrtc.TrackLocalStaticRTP, opened <-ch
 			var e error
 			if l, e = acquire(); e != nil {
 				h.problem = e.Error()
+				if h.link != nil && h.link.peer == "auto" {
+					h.problem = "仮想画面を使えません。Windows のディスプレイ設定で仮想画面だけを切断し、もう一度接続してください。"
+				}
 				c.quit.Store(true)
 				h.mu.Unlock()
 				return

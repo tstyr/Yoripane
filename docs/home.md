@@ -14,7 +14,9 @@ wrangler deploy -c cloud/wrangler.jsonc
 
 The site script stages only public receiver files in scratch/site. The optional in-app camera reader uses jsQR distributed with its Apache-2.0 license at /jsQR-LICENSE.txt. Redeploy after receiver changes. Do not publish the Windows console or pairing file. Use the HTTPS origin returned by Wrangler as the site below.
 
-## Start Windows
+## Start Windows from source with a fixed peer
+
+Windows installer users can instead enter the HTTPS origin once during setup and skip this section. See [setup details](installer.md).
 
 Install the driver and FFmpeg described in the [README](../README.md). Leave the MTT display disconnected. Use stable private IPv4 addresses on a trusted LAN. Substitute your own site and tablet address.
 

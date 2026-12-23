@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -176,7 +177,25 @@ func main() {
 	flag.IntVar(&o.FPS, "fps", 60, "maximum frame rate (15-60)")
 	flag.IntVar(&o.Mbps, "mbps", 5, "H.264 target Mbps (2-50)")
 	flag.StringVar(&o.Encoder, "encoder", "auto", "auto, h264_amf, h264_nvenc, h264_qsv or libx264")
+	prepare := flag.Bool("prepare-new-display", false, "setup only: detach a newly installed virtual monitor")
 	flag.Parse()
+	if *prepare {
+		if e := prepareNewDisplay(); e != nil {
+			log.Fatal(e)
+		}
+		return
+	}
+	if origin, bin := installedDefaults(); bin != "" {
+		os.Setenv("PATH", bin+";"+os.Getenv("PATH"))
+		if len(os.Args) == 1 || (*resident && *site == "") {
+			if !strings.HasPrefix(origin, "https://") {
+				log.Fatal("invalid receiver origin")
+			}
+			*resident = true
+			*site = origin
+			*only = "auto"
+		}
+	}
 	if runtime.GOARCH != "amd64" {
 		log.Fatal("Windows x64 required")
 	}

@@ -61,7 +61,7 @@ func protect(data []byte, save bool) ([]byte, error) {
 func newLink(site, peer, dir string) (*link, error) {
 	site = strings.TrimSuffix(site, "/")
 	u, e := url.Parse(site)
-	if e != nil || u.Scheme != "https" || u.User != nil || u.Host == "" || u.Host != u.Hostname() || site != "https://"+u.Host || !localIP(net.ParseIP(peer)) {
+	if e != nil || u.Scheme != "https" || u.User != nil || u.Host == "" || u.Host != u.Hostname() || site != "https://"+u.Host || !validReceiver(peer) {
 		return nil, errors.New("use -site https://your-host and -peer with the receiver's private IPv4")
 	}
 	if e = os.MkdirAll(dir, 0700); e != nil {
@@ -275,7 +275,11 @@ func (h *host) acceptLink(ctx context.Context, key []byte, offer webrtc.SessionD
 	if ctx.Err() != nil || !equal(string(key), string(l.secret)) {
 		return webrtc.SessionDescription{}, "", errors.New("pairing revoked")
 	}
-	ip, e := routeFor(l.peer)
+	var ip net.IP
+	var e error
+	if l.peer != "auto" {
+		ip, e = routeFor(l.peer)
+	}
 	if e != nil {
 		h.problem = e.Error()
 		return webrtc.SessionDescription{}, "", e

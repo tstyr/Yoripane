@@ -1,0 +1,27 @@
+# Windows setup notes
+
+Use the [Japanese quick start](../README.ja.md) for normal use. The matching receiver can be deployed by a distributor following [the hosting guide](home.md). Send the plain HTTPS origin separately. Do not send a pairing QR, key, local management link or IP address to other users.
+
+## Build and verify
+
+Use Windows x64, Go as specified in go.mod, PowerShell 7 and Inno Setup 6 with support for external downloads, SHA-256 verification, full archive extraction and Japanese messages. Run `./scripts/build-installer.ps1` at the repository root. To select a specific compiler use `-Compiler` with the full ISCC.exe path. The result is an unsigned network installer in scratch. Verify release assets against the SHA-256 shown by GitHub. Setup does not include a preset receiver, a private signing key or the downloaded third-party archives.
+
+## Components
+
+| Download | Purpose |
+| --- | --- |
+| [Gyan FFmpeg 9.1 Essentials](https://github.com/GyanD/codexffmpeg/releases/tag/9.1) | Local app tools. No system PATH edit. |
+| [Virtual Display Driver 26.12.3 x64](https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/tag/26.12.3) | New installations of Root\\MttVDD only. Windows enforces driver trust. |
+| [NefCon 1.21.1](https://github.com/nefarius/nefcon/releases/tag/v1.21.1) | Temporary x64 helper for device creation and driver installation. |
+
+Hashes and exact upstream asset URLs are pinned in [the installer](../installer/Yoripane.iss). An unavailable or changed archive blocks setup. Check upstream licenses before redistributing third-party binaries. The installer retrieves each archive at installation time. Driver configuration is initialized only for a new device when the default configuration directory is absent. Existing adapters are left in place. A new single MTT monitor can be detached after setup if a separate active output remains. Mirrored displays, ambiguous targets and an unsupported layout require manual attention. No driver signature policy changes or certificate installation.
+
+## Scope
+
+Setup writes the origin to receiver.txt beside the executable. The installed shortcut launches automatic mode. The standalone development binary keeps its loopback default. To try automatic mode from source use `-site https://example.org -peer auto` with your own origin. Automatic mode uses encrypted signaling and only private IPv4 WebRTC candidates on directly attached networks. It checks the selected ICE pair before capturing. Network membership alone cannot authorize access. Protect the key and trust the site delivering the JavaScript.
+
+The inbound rule Yoripane.Setup.WebRTC.UDP is limited to the installed program, LAN and wireless interfaces, LocalSubnet, UDP 48200–48209 and the Private profile. The optional public-network task also enables the Public profile. Domain profiles and inbound TCP are excluded. Only enable the public option on networks you trust. Setup changes no network classification. Remove any previous manual rules separately. Uninstall removes the dedicated rule and program files but leaves the shared virtual adapter and its settings intact. Disable startup from the tray and revoke saved access first. Pairing files remain under the Windows user's LocalAppData directory.
+
+## Verification limits
+
+Tests cover private-address selection, pinned peer regression, synthetic Chrome WebRTC playback and changes to video settings. An unprivileged extraction test exercises all three verified downloads and removal of the test files. This does not validate a fresh elevated driver installation, device restart, UAC or firewall policy on every Windows installation. Test a clean PC before broad deployment.
