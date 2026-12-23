@@ -6,7 +6,7 @@
 
 ![Yoripane receiver pairing screen captured in Chrome](docs/receiver.png)
 
-**Developer preview for Windows 11 x64.** Tested with a real 1920 × 1080 virtual output and Chrome on the same PC. Physical iPad compatibility and 2360 × 1640 at 60 fps are validation targets. The monitor driver must be installed separately. Do not use around sensitive content.
+**Developer preview for Windows 11 x64.** Tested with a real 1920 × 1080 virtual output and Chrome on the same PC. A user confirmed a moving test window on a physical iPad over Wi-Fi. Broad compatibility and 2360 × 1640 at 60 fps remain validation targets. The monitor driver must be installed separately. Do not use around sensitive content.
 
 ## Try it locally
 
@@ -57,7 +57,7 @@ The smoke test uses installed Chrome, FFmpeg and the built executable. Use `npm 
 
 ## What remains
 
-- Validate Safari and Chrome on physical tablets, perform long runs, measure latency and address intermittent stalls.
+- Expand Safari and Chrome testing on physical tablets, perform long runs, measure latency and address intermittent stalls.
 - Improve GPU transfer, frame timing and bitrate adaptation. Test additional GPU vendors.
 - Support per-session display creation, mode selection, DPI and rotation changes, native touch and a signed installation flow. Today Windows supplies the existing mode, the browser fits the video and topology changes can end a session.
 - Improve Windows controls, accessibility and keyboard handling. There is no tray agent or automatic firewall configuration.
