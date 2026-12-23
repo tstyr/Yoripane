@@ -20,6 +20,10 @@ A tester confirmed a moving bar on the virtual desktop in an iPad browser on the
 
 Use PowerShell 7 to run `./scripts/display-check.ps1` during an active MTT session. It displays a stopwatch and moving bar on the secondary target for two minutes. With the host operator present, temporarily enable input, tap the button and check for **Tap received**. Disable input promptly. The script never grants access or changes the layout.
 
+## Native Windows touch
+
+A local Chrome test sent two simultaneous contacts through the WebRTC data channel. A registered Win32 test window on the virtual display received WM_TOUCH with two independent contact IDs, motion and lift events. A subsequent iPad session on Wi-Fi reached two simultaneous contacts in the Windows test panel. It received 1,532 WM_TOUCH messages, including stationary updates. This count measures input messages, not rendered frames. App-specific gesture behavior and ten-finger operation remain unverified. Run `./scripts/touch-panel.ps1` in PowerShell 7 during an active connection to see current positions, peak simultaneous contacts and distance. Only enable input for a test device you control. Disable input afterward. Apps decide how to interpret these events.
+
 ## Reproduction
 
 Run the README checks. Record each renderer and encoder independently. For motion, move a non-sensitive animated window onto the test target. Inspect receiver stats, host throughput, Windows Task Manager GPU engines and CPU. Verify release after explicit disconnect, network loss beyond the grace period, host termination and client sleep. Compare the active monitor layout before and after each trial. Do not include private desktop captures in public results.

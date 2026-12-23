@@ -17,6 +17,7 @@ function send(data) {
     dc.send(typeof data === "string" ? data : JSON.stringify(data));
 }
 function cleanup() {
+  release();
   clearTimeout(timer);
   clearInterval(heartbeat);
   const old = pc;
@@ -113,6 +114,7 @@ async function connect(key) {
     if (!r.ok) throw Error();
     const answer = await r.json();
     ticket = answer.ticket;
+    nativeTouch = answer.nativeTouch === true;
     await peer.setRemoteDescription(answer.answer);
   } catch {
     if (pc === peer) {
@@ -197,6 +199,56 @@ function point(e, clamp = false) {
   if (!clamp && (x < 0 || x > 1 || y < 0 || y > 1)) return;
   return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
 }
+// Each contact is sent as [stable slot, normalized x, normalized y].
+// Quantization bounds a ten-contact snapshot well below the 512 byte limit.
+let nativeTouch = true;
+const fingers = new Map();
+function snapshot() {
+  send({ kind: "touch", points: [...fingers.values()] });
+}
+function position(slot, p) {
+  return [slot, Math.round(p.x * 65535), Math.round(p.y * 65535)];
+}
+function beginFinger(e, p) {
+  if (fingers.size >= 10) return;
+  const used = new Set([...fingers.values()].map((v) => v[0]));
+  let slot = 0;
+  while (used.has(slot)) slot++;
+  fingers.set(e.pointerId, position(slot, p));
+  snapshot();
+}
+function updateFinger(e, up) {
+  const current = fingers.get(e.pointerId);
+  if (!current) return;
+  const p = point(e, true);
+  if (!p) {
+    release();
+    return;
+  }
+  const next = position(current[0], p);
+  if (current[1] !== next[1] || current[2] !== next[2]) {
+    fingers.set(e.pointerId, next);
+    snapshot();
+  }
+  if (up) {
+    fingers.delete(e.pointerId);
+    snapshot();
+  }
+}
+// Windows requires continued updates during a stationary press.
+setInterval(() => {
+  if (fingers.size) snapshot();
+}, 45);
+video.addEventListener("lostpointercapture", (e) => {
+  if (fingers.has(e.pointerId) || touches.has(e.pointerId)) release();
+});
+video.addEventListener("contextmenu", (e) => e.preventDefault());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) release();
+});
+window.addEventListener("pagehide", release);
+window.addEventListener("resize", release);
+
 const touches = new Map();
 let multi = false,
   lastY = 0,
@@ -205,6 +257,11 @@ video.onpointerdown = (e) => {
   const p = point(e);
   if (!p || e.button !== 0) return;
   video.setPointerCapture(e.pointerId);
+  if (nativeTouch && e.pointerType === "touch") {
+    e.preventDefault();
+    beginFinger(e, p);
+    return;
+  }
   touches.set(e.pointerId, p);
   if (touches.size > 1) {
     send({ kind: "release" });
@@ -219,6 +276,11 @@ video.onpointerdown = (e) => {
   }
 };
 video.onpointermove = (e) => {
+  if (nativeTouch && e.pointerType === "touch") {
+    e.preventDefault();
+    updateFinger(e, false);
+    return;
+  }
   const first = touches.get(e.pointerId);
   if (!first && e.pointerType !== "mouse") return;
   const p = point(e, !!first);
@@ -242,6 +304,11 @@ video.onpointermove = (e) => {
   send({ kind: "move", ...p });
 };
 video.onpointerup = (e) => {
+  if (nativeTouch && e.pointerType === "touch") {
+    e.preventDefault();
+    updateFinger(e, true);
+    return;
+  }
   const start = touches.get(e.pointerId);
   if (!start) return;
   if (!multi) {
@@ -258,6 +325,7 @@ video.onwheel = (e) => {
 };
 function release() {
   send({ kind: "release" });
+  fingers.clear();
   touches.clear();
   multi = false;
 }

@@ -14,9 +14,9 @@ import (
 )
 
 type options struct {
-	FPS, Mbps int
-	Encoder   string
-	Demo      bool
+	FPS, Mbps        int
+	Encoder          string
+	Demo, MouseTouch bool
 }
 
 var codecs = map[string][]string{

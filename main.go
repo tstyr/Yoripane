@@ -75,7 +75,7 @@ func (h *host) client() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"answer": answer, "ticket": key})
+		_ = json.NewEncoder(w).Encode(map[string]any{"answer": answer, "ticket": key, "nativeTouch": !h.opts.MouseTouch})
 	})
 	return m
 }
@@ -134,6 +134,7 @@ func main() {
 	issuer := flag.String("temporary-ca", "", "write a new 8-hour public issuer (.cer) for a test session")
 	only := flag.String("peer", "", "only serve this receiver IPv4")
 	noOpen := flag.Bool("no-open", false, "skip opening the local console")
+	flag.BoolVar(&o.MouseTouch, "mouse-touch", false, "use mouse emulation for fingers instead of Windows touch")
 	flag.BoolVar(&o.Demo, "demo", false, "use a synthetic pattern, disable input")
 	flag.IntVar(&o.FPS, "fps", 60, "maximum frame rate (15-60)")
 	flag.IntVar(&o.Mbps, "mbps", 14, "H.264 target Mbps (2-50)")

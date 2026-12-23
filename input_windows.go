@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"sync"
+	"time"
 	"unicode/utf16"
 	"unsafe"
 )
@@ -11,9 +12,13 @@ type controls struct {
 	mu            sync.Mutex
 	target        screen
 	allowed, held bool
+	fingers       contacts
+	timeout       *time.Timer
+	failure       string
 }
 type event struct {
 	Kind, Text  string
+	Points      [][]uint16
 	X, Y, Delta float64
 }
 
@@ -48,6 +53,7 @@ func key(vk, scan uint16, flags uint32) {
 func (c *controls) setScreen(s screen) { c.mu.Lock(); defer c.mu.Unlock(); c.target = s }
 func (c *controls) enabled() bool      { c.mu.Lock(); defer c.mu.Unlock(); return c.allowed }
 func (c *controls) release() {
+	c.clearTouch()
 	if c.held {
 		mouse(0, 0, 0, 4)
 		c.held = false
@@ -56,6 +62,9 @@ func (c *controls) release() {
 func (c *controls) allow(on bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if on {
+		c.failure = ""
+	}
 	c.allowed = on && c.target.Handle != 0
 	if !c.allowed {
 		c.release()
@@ -87,6 +96,8 @@ func (c *controls) handle(raw []byte) {
 		return
 	}
 	switch e.Kind {
+	case "touch":
+		c.touch(e.Points)
 	case "text", "key":
 		w, _, _ := foreground.Call()
 		h, _, _ := windowMonitor.Call(w, 0)

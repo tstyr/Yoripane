@@ -138,7 +138,7 @@ func TestDemoIsolation(t *testing.T) {
 	if c.enabled() {
 		t.Fatal("input without display")
 	}
-	o := options{60, 14, "auto", false}
+	o := options{FPS: 60, Mbps: 14, Encoder: "auto"}
 	if err := o.stream(t.Context(), screen{}, nil, nil); err == nil {
 		t.Fatal("capture without monitor")
 	}
