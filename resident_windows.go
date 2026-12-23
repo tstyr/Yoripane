@@ -10,14 +10,16 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-func runResident(o options, site, peer string, resident, noOpen, register bool, duration time.Duration) error {
-	if !validReceiver(peer) {
+func runResident(o options, site, peer string, port int, resident, noOpen, register bool, duration time.Duration) error {
+	lan := site == lanSite
+	if !lan && !validReceiver(peer) {
 		return errors.New("specify the tablet's IPv4 address with -peer")
 	}
 	if resident {
@@ -38,11 +40,14 @@ func runResident(o options, site, peer string, resident, noOpen, register bool, 
 	if o.Demo {
 		dir = filepath.Join(dir, "Demo")
 	}
-	l, err := newLink(site, peer, dir)
-	if err != nil {
-		return err
+	h := &host{opts: o, lan: lan, port: port}
+	if !lan {
+		l, err := newLink(site, peer, dir)
+		if err != nil {
+			return err
+		}
+		h.link, h.url = l, l.site
 	}
-	h := &host{opts: o, url: l.site, link: l}
 	h.rotate()
 	admin, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -57,16 +62,27 @@ func runResident(o options, site, peer string, resident, noOpen, register bool, 
 	if duration > 0 {
 		time.AfterFunc(duration, stop)
 	}
+	if lan {
+		public, err := h.listenLAN(stop)
+		if err != nil {
+			return err
+		}
+		defer public.Close()
+	}
 	panel := origin + "/#" + secret
 	if resident {
 		if duration != 0 || o.Demo {
 			return errors.New("resident mode requires a regular session without a timer")
 		}
 		ack := make(chan error, 1)
-		cmd := startupCommand("-site", l.site, "-peer", peer)
-		if _, bin := installedDefaults(); bin != "" && peer == "auto" {
-			cmd = startupCommand()
+		args := []string{"-site", h.url, "-peer", peer}
+		if lan {
+			args = []string{"-lan", "-port", strconv.Itoa(port)}
 		}
+		if _, bin := installedDefaults(); bin != "" && (lan || peer == "auto") {
+			args = nil
+		}
+		cmd := startupCommand(args...)
 		go tray(ctx, stop, panel, cmd, h, ack)
 		if e := <-ack; e != nil {
 			return e
@@ -77,7 +93,9 @@ func runResident(o options, site, peer string, resident, noOpen, register bool, 
 			}
 		}
 	}
-	h.startLink(ctx)
+	if h.link != nil {
+		h.startLink(ctx)
+	}
 	go func() {
 		if e := local.Serve(admin); !errors.Is(e, http.ErrServerClosed) {
 			log.Print(e)
@@ -88,6 +106,9 @@ func runResident(o options, site, peer string, resident, noOpen, register bool, 
 		openPanel(panel)
 	} else if !resident {
 		fmt.Println("Private console", panel)
+		if lan {
+			fmt.Println("Receiver", h.lanURL())
+		}
 	}
 	<-ctx.Done()
 	local.Close()

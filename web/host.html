@@ -44,6 +44,19 @@
             Scan this code with your tablet, or open the address and enter the
             pairing code.
           </p>
+          <ol id="guide" hidden>
+            <li>iPad を、この PC と同じ Wi-Fi につなぎます。</li>
+            <li>
+              iPad のカメラでこの画面の QR
+              を読み取り、出てきたリンクを開きます。
+            </li>
+            <li>
+              PC で動かしたいウィンドウを選び、<strong
+                >Windows + Shift + →</strong
+              >
+              で iPad へ送ります。
+            </li>
+          </ol>
           <div id="details">
             <p id="url"></p>
             <strong id="digits"></strong>
@@ -59,12 +72,34 @@
           <button class="sub" id="stop">New code</button>
           <button hidden class="sub" id="revoke">Revoke pairing key</button>
           <p role="alert" id="problem"></p>
+          <details id="trouble" hidden>
+            <summary>つながらないとき</summary>
+            <ul>
+              <li>
+                iPad と PC が同じ
+                Wi-Fi（ルーター）につながっているか確認します。ゲスト用 Wi-Fi
+                では通信できないことがあります。
+              </li>
+              <li>
+                Windows の「設定 → ネットワークとインターネット」で、自宅の
+                Wi-Fi が「プライベート ネットワーク」になっているか確認します。
+              </li>
+              <li>VPN を使っている場合は、いったん切断します。</li>
+              <li>
+                QR を読み取れないときは、上のアドレスを Safari に入力し、8
+                桁の番号を入れます。
+              </li>
+            </ul>
+          </details>
         </div>
         <div class="panel">
           <img id="qr" alt="Scan to pair" hidden />
           <h2 id="device" hidden></h2>
           <p id="mode"></p>
           <output id="metrics"></output>
+          <p id="warning" hidden>
+            自宅など、信頼できる Wi-Fi でだけ使ってください。
+          </p>
         </div>
       </main>
       <footer>

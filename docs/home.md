@@ -39,7 +39,7 @@ Omit `-startup` for a manual launch. Keep this executable at a stable path. Star
 
 Use **入力の自動許可を解除** to clear remembered input permission. Use **ペアリングを解除してキーを更新** to terminate the session, replace the key and clear input permission. Disconnect alone still allows future pairing. Remove stored keys on the tablet with **保存した PC を削除** in each browser or installed copy. Revoke before changing the site or peer.
 
-Right-click the tray icon, uncheck **Start at sign-in**, then choose **Quit Yoripane**. Remove the dedicated firewall rule and any shortcut you created. After revocation and exit, remove the corresponding pairing file under `%LOCALAPPDATA%\Yoripane` if retiring the installation. Retire the dedicated Worker separately if no longer needed.
+Right-click the tray icon, uncheck **サインイン時に自動で待機**, then choose **Yoripane を終了**. Remove the dedicated firewall rule and any shortcut you created. After revocation and exit, remove the corresponding pairing file under `%LOCALAPPDATA%\Yoripane` if retiring the installation. Retire the dedicated Worker separately if no longer needed.
 
 ## Trust and testing
 

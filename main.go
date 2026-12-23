@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"embed"
@@ -41,11 +42,14 @@ func protected(addr, origin string, next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
-func serveFiles(m *http.ServeMux, index string, scripts ...string) {
+func serveFiles(m *http.ServeMux, lan bool, index string, scripts ...string) {
 	m.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	files, _ := fs.Sub(assets, "web")
 	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := fs.ReadFile(files, index)
+		if lan {
+			b = bytes.Replace(b, []byte(`<html lang="en">`), []byte(`<html lang="ja" data-lan="yes">`), 1)
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(b)
 	})
@@ -55,7 +59,7 @@ func serveFiles(m *http.ServeMux, index string, scripts ...string) {
 }
 func (h *host) client() http.Handler {
 	m := http.NewServeMux()
-	serveFiles(m, "index.html", "client.js", "pair.js", "app.webmanifest", "sw.js", "icon-180.png", "icon-192.png", "icon-512.png", "style.css")
+	serveFiles(m, h.lan, "index.html", "client.js", "pair.js", "app.webmanifest", "sw.js", "icon-180.png", "icon-192.png", "icon-512.png", "style.css")
 	m.HandleFunc("POST /v1/connect", func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Key   string
@@ -70,19 +74,23 @@ func (h *host) client() http.Handler {
 			http.Error(w, "Forbidden", 403)
 			return
 		}
-		answer, key, err := h.connect(request.Key, peer, request.Offer)
+		local := h.ip
+		if h.lan {
+			local = arrival(r)
+		}
+		answer, key, err := h.connect(request.Key, peer, local, request.Offer)
 		if err != nil {
 			http.Error(w, "Pairing unavailable", 403)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"answer": answer, "ticket": key, "nativeTouch": !h.opts.MouseTouch, "diagnostics": h.opts.Diagnostics})
+		_ = json.NewEncoder(w).Encode(h.reply(answer, key))
 	})
 	return m
 }
 func (h *host) admin(secret string) http.Handler {
 	m := http.NewServeMux()
-	serveFiles(m, "host.html", "host.js", "style.css")
+	serveFiles(m, false, "host.html", "host.js", "style.css")
 	m.HandleFunc("POST /v1/{op}", func(w http.ResponseWriter, r *http.Request) {
 		if !equal(secret, r.Header.Get("X-Admin")) {
 			http.Error(w, "Forbidden", 403)
@@ -157,6 +165,7 @@ func main() {
 	var o options
 	site := flag.String("site", "", "trusted HTTPS origin for a hosted receiver")
 	register := flag.Bool("startup", false, "enable sign-in startup after entering resident mode")
+	lan := flag.Bool("lan", false, "serve the receiver over HTTP to directly attached private networks, for a trusted home LAN")
 	resident := flag.Bool("resident", false, "run a hosted receiver in the notification area")
 	guardMode := flag.Bool("guard", false, "internal display guard")
 	inspect := flag.Bool("list", false, "list display paths")
@@ -187,13 +196,15 @@ func main() {
 	}
 	if origin, bin := installedDefaults(); bin != "" {
 		os.Setenv("PATH", bin+";"+os.Getenv("PATH"))
-		if len(os.Args) == 1 || (*resident && *site == "") {
-			if !strings.HasPrefix(origin, "https://") {
-				log.Fatal("invalid receiver origin")
-			}
+		if len(os.Args) == 1 || (*resident && *site == "" && !*lan) {
 			*resident = true
-			*site = origin
-			*only = "auto"
+			if *lan = origin == lanSite; !*lan {
+				if !strings.HasPrefix(origin, "https://") {
+					fatal("接続方法の設定を読み取れません。セットアップをもう一度実行してください。")
+				}
+				*site = origin
+				*only = "auto"
+			}
 		}
 	}
 	if runtime.GOARCH != "amd64" {
@@ -219,17 +230,23 @@ func main() {
 		log.Fatal("invalid video options")
 	}
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		log.Fatal("FFmpeg missing from PATH")
+		fatal("映像の変換に使う FFmpeg が見つかりません。セットアップをもう一度実行してください。(FFmpeg missing from PATH)")
 	}
 	if *register && !*resident {
 		log.Fatal("-startup requires -resident")
 	}
-	if *resident || *site != "" {
+	if *resident || *site != "" || *lan {
+		if *lan {
+			if *site != "" || *only != "" {
+				log.Fatal("-lan cannot be combined with -site or -peer")
+			}
+			*site = lanSite
+		}
 		if !ip.IsLoopback() || *offerCA || *issuer != "" || *cert != "" || *key != "" {
 			log.Fatal("hosted pairing cannot use LAN server flags")
 		}
-		if e := runResident(o, *site, *only, *resident, *noOpen, *register, *duration); e != nil {
-			log.Fatal(e)
+		if e := runResident(o, *site, *only, *port, *resident, *noOpen, *register, *duration); e != nil {
+			fatal(e)
 		}
 		return
 	}

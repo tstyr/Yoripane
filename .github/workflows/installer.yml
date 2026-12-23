@@ -1,0 +1,83 @@
+name: Windows installer
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+env:
+  CGO_ENABLED: "0"
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: ./scripts/build-installer.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup
+          path: scratch/Yoripane-*-Setup-x64.exe*
+          if-no-files-found: error
+  # The runner is a disposable PC, so real installation and touch are safe here.
+  install:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v8
+        with:
+          name: setup
+          path: scratch
+      - run: go build -trimpath -o scratch/Yoripane.exe .
+      - run: ./scripts/setup-check.ps1 -Setup (Get-Item scratch/Yoripane-*-Setup-x64.exe).FullName -Disposable -AcceptPublisher -Device
+      - name: Pictures of the setup pages
+        if: always()
+        run: ./scripts/setup-picture.ps1 -Setup (Get-Item scratch/Yoripane-*-Setup-x64.exe).FullName
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: setup-review
+          path: |
+            scratch/setup.log
+            scratch/setup-*.png
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Real touch on a disposable desktop
+        run: go test -count=1 -v -run TestDesktopCursor .
+        env:
+          YORIPANE_DESKTOP: "1"
+      - name: FFmpeg for the synthetic picture
+        run: |
+          curl.exe -sSfLo ffmpeg.zip https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip
+          if ((Get-FileHash ffmpeg.zip).Hash -ne 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd') { throw 'Unexpected FFmpeg archive' }
+          tar.exe -xf ffmpeg.zip -C $env:RUNNER_TEMP
+          "$env:RUNNER_TEMP\ffmpeg-9.1-essentials_build\bin" >> $env:GITHUB_PATH
+      - run: npm ci --ignore-scripts
+      - run: go build -trimpath -o scratch/Yoripane.exe .
+      - run: npm run smoke
+      - run: npm run keyboard

@@ -4,6 +4,9 @@ const video = $("video"),
   live = $("live");
 import { cleanKey, exchange } from "/pair.js";
 const hosted = document.documentElement.dataset.hosted === "yes";
+const lan = document.documentElement.dataset.lan === "yes";
+const ja = hosted || lan;
+const say = (en, jp) => (ja ? jp : en);
 const preset = location.hash.slice(1);
 history.replaceState(null, "", "/");
 const savedKey = "yoripane.paired.v1";
@@ -158,6 +161,15 @@ if (hosted) {
   };
   renderPair();
 } else if (/^\d{8}$/.test(preset)) code.value = preset;
+if (lan) {
+  $("step").textContent = "Yoripane";
+  $("heading").textContent = "PC の画面を広げる";
+  $("help").textContent =
+    "PC の画面に表示された 8 桁の番号を入力してください。";
+  $("connect").textContent = "接続する →";
+  $("footerMode").textContent = "同じ Wi-Fi 内で直接通信";
+  document.body.classList.add("hosted", "lan");
+}
 if ("serviceWorker" in navigator && isSecureContext)
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 
@@ -228,11 +240,67 @@ function qualityResponse(data) {
     }
   } catch {}
 }
-if (hosted) {
+if (ja) {
   $("full").textContent = "全画面";
-  $("keys").textContent = "キーボード";
   $("leave").textContent = "切断";
+  for (const [id, label] of [
+    ["keys", "キーボード"],
+    ["tools", "メニュー"],
+    ["pan", "表示位置を変える"],
+    ["hideKeys", "キーボードを閉じる"],
+    ["typing", "PC に入力"],
+  ])
+    $(id).setAttribute("aria-label", label);
 }
+
+// The host reports whether it accepts input, so a tap never fails silently.
+let inputState = "",
+  problem = "",
+  toastTimer;
+function toast(text, ms = 5000) {
+  clearTimeout(toastTimer);
+  $("toast").textContent = text;
+  $("toast").hidden = !text;
+  if (text) toastTimer = setTimeout(() => toast(""), ms);
+}
+function explainInput() {
+  if (inputState === "off")
+    toast(
+      say(
+        "View only. Choose Allow input on the PC.",
+        "いまは表示だけです。操作するには PC の Yoripane の画面で「入力を許可」を押してください。",
+      ),
+    );
+}
+function inputResponse(state) {
+  if (state === "elsewhere")
+    return toast(
+      say(
+        "Tap the place to type on this screen first.",
+        "先に、この画面の中で文字を入れたい場所をタップしてください。",
+      ),
+    );
+  const before = inputState;
+  inputState = state;
+  if (state === "off") {
+    release();
+    outbox.length = 0;
+    explainInput();
+  } else if (before === "off")
+    toast(say("Input enabled.", "操作できるようになりました。"), 2500);
+}
+
+// Keep the tablet awake while it is used as a screen. Needs HTTPS or localhost.
+let wakeLock;
+async function stayAwake() {
+  if (live.hidden || document.hidden || !navigator.wakeLock) return;
+  if (wakeLock && !wakeLock.released) return;
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    if (live.hidden) await wakeLock.release();
+  } catch {}
+}
+document.addEventListener("visibilitychange", stayAwake);
 
 let pulse = 0,
   ack = 0,
@@ -261,7 +329,12 @@ function cleanup() {
   dc = null;
   old?.close();
   video.srcObject = null;
-  $("typing").hidden = true;
+  outbox.length = 0;
+  inputState = "";
+  toast("");
+  showKeyboard(false);
+  wakeLock?.release().catch(() => {});
+  wakeLock = null;
 }
 function end(message = "") {
   ticket = "";
@@ -280,22 +353,39 @@ function end(message = "") {
 }
 function retry() {
   cleanup();
+  if (problem) return end(problem);
   if (!deadline) deadline = Date.now() + 11500;
   if (!ticket || Date.now() > deadline)
-    return end("Session ended. Use a new code from your PC.");
+    return end(
+      say(
+        "Session ended. Use a new code from your PC.",
+        hosted
+          ? "接続が終わりました。もう一度接続できます。"
+          : "接続が終わりました。PC に表示された新しい QR を読み取ってください。",
+      ),
+    );
   live.hidden = true;
   $("pair").hidden = false;
   $("scan").disabled = $("forget").disabled = $("connect").disabled = true;
-  $("notice").textContent = "Reconnecting…";
+  $("notice").textContent = say("Reconnecting…", "再接続しています…");
   timer = setTimeout(() => connect(ticket), 950);
 }
 async function connect(key) {
-  if (!window.RTCPeerConnection || !window.isSecureContext) {
-    end("Open this page in a secure browser context.");
+  // WebRTC itself also works on the plain HTTP page of the easy LAN mode.
+  if (!window.RTCPeerConnection || !(lan || window.isSecureContext)) {
+    end(
+      say(
+        "Open this page in a secure browser context.",
+        "このブラウザーでは使えません。Safari または Chrome で開いてください。",
+      ),
+    );
     return;
   }
+  problem = "";
   $("scan").disabled = $("forget").disabled = $("connect").disabled = true;
-  $("notice").textContent = ticket ? "Reconnecting…" : "Connecting…";
+  $("notice").textContent = ticket
+    ? say("Reconnecting…", "再接続しています…")
+    : say("Connecting…", "接続しています…");
   const peer = (pc = new RTCPeerConnection({ iceServers: [] }));
   const channel = (dc = peer.createDataChannel("control-v1"));
   const check = () => {
@@ -305,6 +395,12 @@ async function connect(key) {
     if (pc !== peer) return;
     if (typeof e.data === "string" && e.data.startsWith("video:"))
       return qualityResponse(e.data.slice(6));
+    if (typeof e.data === "string" && e.data.startsWith("input:"))
+      return inputResponse(e.data.slice(6));
+    if (typeof e.data === "string" && e.data.startsWith("problem:")) {
+      problem = e.data.slice(8);
+      return;
+    }
     if (e.data === "ack" && pulse) {
       ack = performance.now() - pulse;
       pulse = 0;
@@ -349,6 +445,7 @@ async function connect(key) {
     $("notice").textContent = "";
     code.value = "";
     renderPair();
+    stayAwake();
   };
   timer = setTimeout(check, 30000);
   try {
@@ -378,6 +475,8 @@ async function connect(key) {
     ticket = answer.ticket;
     report = answer.diagnostics === true;
     nativeTouch = answer.nativeTouch === true;
+    nativeKeys = answer.nativeKeys === true;
+    $("keyboard").classList.toggle("basic", !nativeKeys);
     await peer.setRemoteDescription(answer.answer);
   } catch {
     if (pc === peer) {
@@ -386,7 +485,10 @@ async function connect(key) {
         end(
           hosted
             ? "接続できません。PC の待機状態と接続キー、ネットワークを確認してください。"
-            : "Could not pair. Check the code and try again.",
+            : say(
+                "Could not pair. Check the code and try again.",
+                "接続できません。PC に表示された最新の QR を読み取るか、番号を確認してください。",
+              ),
         );
     }
   }
@@ -399,12 +501,13 @@ $("form").onsubmit = (e) => {
 };
 $("leave").onclick = () => {
   send("bye");
-  setTimeout(() => end("Disconnected."), 150);
+  setTimeout(() => end(say("Disconnected.", "切断しました。")), 150);
 };
-$("tools").onclick = () => {
-  $("more").hidden = !$("more").hidden;
-  $("tools").setAttribute("aria-expanded", String(!$("more").hidden));
-};
+function toggleMenu(open) {
+  $("more").hidden = !open;
+  $("tools").setAttribute("aria-expanded", String(open));
+}
+$("tools").onclick = () => toggleMenu($("more").hidden);
 $("full").onclick = async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
@@ -412,32 +515,208 @@ $("full").onclick = async () => {
     else if (live.webkitRequestFullscreen) live.webkitRequestFullscreen();
     else throw Error();
   } catch {
-    $("full").textContent = "Use browser full screen";
+    toast(
+      say(
+        "Use browser full screen",
+        "この端末では、共有メニューの「ホーム画面に追加」で全画面に近い表示になります。",
+      ),
+    );
   }
 };
-$("keys").onclick = () => {
-  const box = $("typing");
-  box.hidden = !box.hidden;
-  if (!box.hidden) box.focus();
+// Typing. The field always holds one invisible character, because on-screen
+// keyboards report nothing when Backspace is pressed in an empty field.
+let nativeKeys = false,
+  composing = false,
+  modifiers = "",
+  pan = "auto",
+  anchor = 0.5;
+const typing = $("typing"),
+  keyboard = $("keyboard"),
+  blank = "\u200b",
+  utf8 = new TextEncoder();
+
+// Long text is queued in small pieces. Earlier hosts drop text above 64 bytes.
+const outbox = [];
+let pumping = false;
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  while (outbox.length) {
+    if (dc?.bufferedAmount > 16384)
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    else send(outbox.shift());
+  }
+  pumping = false;
+}
+function sendText(text) {
+  let part = "",
+    size = 0;
+  const push = () => {
+    if (part) outbox.push({ kind: "text", text: part });
+    part = "";
+    size = 0;
+  };
+  for (const c of text.replace(/\r\n?/g, "\n")) {
+    if (c === "\n" || c === "\t") {
+      push();
+      outbox.push({ kind: "key", text: c === "\n" ? "Enter" : "Tab" });
+      continue;
+    }
+    const n = utf8.encode(c).length;
+    if (size + n > 60) push();
+    part += c;
+    size += n;
+  }
+  push();
+  pump();
+}
+function setModifiers(next) {
+  modifiers = next;
+  for (const b of document.querySelectorAll("[data-mod]"))
+    b.setAttribute("aria-pressed", String(next.includes(b.dataset.mod)));
+}
+function sendKey(name, mods = modifiers) {
+  outbox.push(
+    mods && nativeKeys
+      ? { kind: "key", text: name, mods }
+      : { kind: "key", text: name },
+  );
+  setModifiers("");
+  pump();
+}
+function resetTyping() {
+  typing.value = blank;
+  typing.setSelectionRange(1, 1);
+}
+function flushTyping() {
+  if (composing || typing.value === blank) return;
+  const erased = !typing.value.includes(blank);
+  const text = typing.value.replaceAll(blank, "");
+  resetTyping();
+  if (!text) {
+    if (erased) sendKey("Backspace");
+  } else if (modifiers && nativeKeys && /^[a-z0-9]$/i.test(text)) sendKey(text);
+  else {
+    setModifiers("");
+    sendText(text);
+  }
+}
+typing.addEventListener("compositionstart", () => (composing = true));
+typing.addEventListener("compositionend", () => {
+  composing = false;
+  // Browsers disagree on whether the last input event comes before this one.
+  setTimeout(flushTyping);
+});
+typing.addEventListener("input", (e) => {
+  if (!e.isComposing) flushTyping();
+});
+typing.addEventListener("beforeinput", (e) => {
+  if (e.inputType !== "insertLineBreak" || composing) return;
+  e.preventDefault();
+  flushTyping();
+  sendKey("Enter");
+});
+// An input element would join the lines of a pasted text.
+typing.addEventListener("paste", (e) => {
+  const text = e.clipboardData?.getData("text/plain");
+  if (!text) return;
+  e.preventDefault();
+  sendText(text);
+});
+
+function showKeyboard(open) {
+  if (keyboard.hidden === !open) return;
+  keyboard.hidden = !open;
+  $("keys").setAttribute("aria-expanded", String(open));
+  composing = false;
+  setModifiers("");
+  pan = "auto";
+  if (open) {
+    toggleMenu(false);
+    resetTyping();
+    layout();
+    typing.focus({ preventScroll: true });
+    explainInput();
+  } else typing.blur();
+  layout();
+}
+$("keys").onclick = () => showKeyboard(keyboard.hidden);
+$("hideKeys").onclick = () => showKeyboard(false);
+
+// The on-screen keyboard covers the page without resizing it on iPad. Put the
+// bar right above it and slide the picture so the last tapped place is visible.
+function layout() {
+  if (keyboard.hidden) {
+    video.style.transform = "";
+    return;
+  }
+  const view = window.visualViewport;
+  const top = view?.offsetTop ?? 0;
+  const bottom = top + (view?.height ?? innerHeight) - keyboard.offsetHeight;
+  keyboard.style.transform = "translateY(" + Math.round(bottom) + "px)";
+  const { clientWidth: w, clientHeight: h } = live;
+  const picture = video.videoWidth
+    ? video.videoHeight * Math.min(w / video.videoWidth, h / video.videoHeight)
+    : h;
+  const start = (h - picture) / 2;
+  const first = start - top,
+    last = start + picture - bottom;
+  let shift = 0;
+  if (last > 0) {
+    shift = start + anchor * picture - (top + bottom) / 2;
+    if (pan === "top") shift = first;
+    if (pan === "bottom") shift = last;
+    shift = Math.min(last, Math.max(Math.min(first, 0), shift));
+  }
+  video.style.transform = "translateY(" + Math.round(-shift) + "px)";
+}
+$("pan").onclick = () => {
+  pan = pan === "top" ? "bottom" : "top";
+  layout();
 };
-$("typing").oninput = (e) => {
-  if (!e.isComposing) {
-    send({ kind: "text", text: e.target.value });
-    e.target.value = "";
+window.visualViewport?.addEventListener("resize", layout);
+window.visualViewport?.addEventListener("scroll", layout);
+window.addEventListener("resize", layout);
+video.addEventListener("resize", layout);
+// Buttons and taps on the picture must not take the focus from the field,
+// otherwise the on-screen keyboard closes.
+keyboard.addEventListener("mousedown", (e) => {
+  if (e.target !== typing) e.preventDefault();
+});
+video.addEventListener("touchstart", (e) => e.preventDefault(), {
+  passive: false,
+});
+video.addEventListener("mousedown", (e) => {
+  if (!keyboard.hidden) e.preventDefault();
+});
+$("extra").onclick = (e) => {
+  const { key, mod } = e.target.closest("button")?.dataset ?? {};
+  if (mod)
+    setModifiers(
+      modifiers.includes(mod) ? modifiers.replace(mod, "") : modifiers + mod,
+    );
+  if (key) {
+    explainInput();
+    flushTyping();
+    sendKey(key);
   }
 };
 window.addEventListener("keydown", (e) => {
   if (
     live.hidden ||
-    e.metaKey ||
-    e.ctrlKey ||
-    e.altKey ||
     e.isComposing ||
+    e.keyCode === 229 || // Safari reports the key that confirms a conversion.
     e.target.closest?.("#more") ||
     e.target.tagName === "BUTTON"
   )
     return;
-  if (
+  const altGraph = e.getModifierState?.("AltGraph");
+  // On an iPad keyboard, Command is where Windows has Control.
+  const mods = altGraph
+    ? ""
+    : (e.ctrlKey || e.metaKey ? "c" : "") + (e.altKey ? "a" : "");
+  if (mods && !nativeKeys) return;
+  const named =
     [
       "Backspace",
       "Tab",
@@ -447,13 +726,21 @@ window.addEventListener("keydown", (e) => {
       "ArrowDown",
       "ArrowLeft",
       "ArrowRight",
-    ].includes(e.key)
-  ) {
+    ].includes(e.key) ||
+    (nativeKeys &&
+      ["Delete", "Home", "End", "PageUp", "PageDown"].includes(e.key));
+  if (named) {
     e.preventDefault();
-    send({ kind: "key", text: e.key });
-  } else if (e.key.length === 1 && e.target !== $("typing")) {
+    flushTyping();
+    sendKey(e.key, nativeKeys && e.shiftKey ? mods + "s" : mods || modifiers);
+  } else if (mods && /^[a-z0-9]$/i.test(e.key)) {
+    // Paste belongs to the tablet's clipboard while its field is in use.
+    if (e.key.toLowerCase() === "v" && e.target === typing) return;
     e.preventDefault();
-    send({ kind: "text", text: e.key });
+    sendKey(e.key, e.shiftKey ? mods + "s" : mods);
+  } else if (!mods && e.key.length === 1 && e.target !== typing) {
+    e.preventDefault();
+    sendText(e.key);
   }
 });
 function point(e, clamp = false) {
@@ -521,14 +808,19 @@ window.addEventListener("pagehide", release);
 window.addEventListener("resize", release);
 
 const touches = new Map();
+// A pen draws like a finger. Only a real mouse should drive the PC pointer.
+const isMouse = (e) => e.pointerType === "mouse";
 let multi = false,
   lastY = 0,
   drag = false;
 video.onpointerdown = (e) => {
   const p = point(e);
   if (!p || e.button !== 0) return;
+  if (!$("more").hidden) toggleMenu(false);
+  explainInput();
+  anchor = p.y;
   video.setPointerCapture(e.pointerId);
-  if (nativeTouch && e.pointerType === "touch") {
+  if (nativeTouch && !isMouse(e)) {
     e.preventDefault();
     beginFinger(e, p);
     return;
@@ -541,19 +833,20 @@ video.onpointerdown = (e) => {
     return;
   }
   drag = false;
-  if (e.pointerType !== "touch") {
+  if (isMouse(e)) {
     send({ kind: "down", ...p });
     drag = true;
   }
 };
 video.onpointermove = (e) => {
-  if (nativeTouch && e.pointerType === "touch") {
+  if (nativeTouch && !isMouse(e)) {
     e.preventDefault();
     updateFinger(e, false);
     return;
   }
   const first = touches.get(e.pointerId);
-  if (!first && e.pointerType !== "mouse") return;
+  if (!first && !isMouse(e)) return;
+  const touch = !isMouse(e);
   const p = point(e, !!first);
   if (!p) return;
   if (multi) {
@@ -562,20 +855,20 @@ video.onpointermove = (e) => {
       e.pointerId === [...touches.keys()][1] &&
       Math.abs(e.clientY - lastY) > 18
     ) {
-      send({ kind: "wheel", ...p, delta: lastY - e.clientY });
+      send({ kind: "wheel", ...p, delta: lastY - e.clientY, touch });
       lastY = e.clientY;
     }
     return;
   }
   if (first && !drag) {
     if (Math.hypot(first.x - p.x, first.y - p.y) < 0.005) return;
-    send({ kind: "down", ...first });
+    send({ kind: "down", ...first, touch });
     drag = true;
   }
-  send({ kind: "move", ...p });
+  send({ kind: "move", ...p, touch });
 };
 video.onpointerup = (e) => {
-  if (nativeTouch && e.pointerType === "touch") {
+  if (nativeTouch && !isMouse(e)) {
     e.preventDefault();
     updateFinger(e, true);
     return;
@@ -583,8 +876,9 @@ video.onpointerup = (e) => {
   const start = touches.get(e.pointerId);
   if (!start) return;
   if (!multi) {
-    if (!drag) send({ kind: "down", ...start });
-    send({ kind: "up", ...point(e, true) });
+    const touch = !isMouse(e);
+    if (!drag) send({ kind: "down", ...start, touch });
+    send({ kind: "up", ...point(e, true), touch });
   }
   touches.delete(e.pointerId);
   if (!touches.size) multi = false;
@@ -664,3 +958,6 @@ setInterval(async () => {
     Math.round(ack) +
     " ms control round trip";
 }, 1000);
+
+// Scanning the QR code already proves the intent, so skip one more tap.
+if (lan && code.value) connect(code.value);

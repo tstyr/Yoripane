@@ -234,10 +234,6 @@ nav button,
   font-size: 14px;
   border-radius: 16px;
 }
-#tools {
-  width: 50px;
-  opacity: 0.67;
-}
 #more {
   padding: 8px;
   flex-direction: column;
@@ -332,11 +328,90 @@ nav button,
 #more #leave {
   color: #ffc5bc;
 }
-#typing {
+.quick {
+  display: flex;
+  gap: 6px;
+}
+.quick button {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  padding: 0;
+  opacity: 0.67;
+}
+.quick button[aria-expanded="true"] {
+  opacity: 1;
+}
+.quick svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+#toast {
   position: fixed;
-  bottom: 8px;
-  left: 5%;
-  width: 90%;
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(560px, calc(100vw - 260px));
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: #172e31f2;
+  color: white;
+  font-size: 15px;
+  pointer-events: none;
+}
+#keyboard {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 6px max(8px, env(safe-area-inset-right)) 6px
+    max(8px, env(safe-area-inset-left));
+  background: #172e31f2;
+  touch-action: manipulation;
+}
+#keyboard button {
+  width: auto;
+  min-width: 44px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: #345456;
+  color: white;
+  font-size: 15px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#keyboard button[aria-pressed="true"] {
+  background: #7be1c6;
+  color: #103735;
+}
+#keyboard.basic [data-mod],
+#keyboard.basic .new {
+  display: none;
+}
+#extra {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+#extra button {
+  flex: 1 0 auto;
+}
+.entry {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+#typing {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 9px;
+  text-align: left;
   font-size: 18px;
   letter-spacing: normal;
 }
@@ -406,7 +481,7 @@ nav button,
 #scan {
   margin-bottom: 12px;
 }
-.hosted #code {
+.hosted:not(.lan) #code {
   font-size: 15px;
   letter-spacing: 0.04em;
   font-family: Consolas, monospace;
@@ -445,4 +520,34 @@ nav button,
 }
 .relay #url {
   font-size: 15px;
+}
+#guide {
+  margin: 0 0 20px;
+  padding-left: 1.4em;
+}
+#guide li {
+  margin-bottom: 10px;
+}
+#trouble {
+  margin-top: 22px;
+  font-size: 15px;
+}
+#trouble summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#trouble ul {
+  padding-left: 1.2em;
+  color: var(--muted);
+}
+#warning {
+  font-size: 14px;
+  margin-top: 14px;
+}
+@media (max-width: 620px) {
+  #toast {
+    top: max(74px, calc(env(safe-area-inset-top) + 66px));
+    width: max-content;
+    max-width: calc(100vw - 32px);
+  }
 }

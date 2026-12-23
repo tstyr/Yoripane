@@ -126,6 +126,7 @@ func (c *controls) clearTouch() {
 	if c.fingers != (contacts{}) {
 		_ = c.fingers.submit(contacts{}, c.target, true, windowsTouch)
 		c.fingers = contacts{}
+		c.parkCursor()
 	}
 }
 func (c *controls) touch(points [][]uint16) {
@@ -134,9 +135,13 @@ func (c *controls) touch(points [][]uint16) {
 		c.clearTouch()
 		return
 	}
+	if c.fingers == (contacts{}) && next != (contacts{}) {
+		c.cursor.begin(c.target)
+	}
 	if err = c.fingers.submit(next, c.target, false, windowsTouch); err != nil {
 		c.allowed = false
 		c.release()
+		c.tell("input:off")
 		c.failure = "Windows rejected touch input. Check the display or relaunch with -mouse-touch."
 		return
 	}
@@ -145,6 +150,7 @@ func (c *controls) touch(points [][]uint16) {
 		c.timeout = nil
 	}
 	if next == (contacts{}) {
+		c.parkCursor()
 		return
 	}
 	// If a browser loses a pointer-up, stop the gesture without committing a tap.

@@ -23,7 +23,7 @@ import (
 const grace = 12 * time.Second
 
 type state struct {
-	Remote, Online                                 bool
+	Remote, Online, LAN                            bool
 	Code, Peer, Phase, Encoder, Size, URL, Problem string
 	Input, Demo, MouseTouch, RememberInput         bool
 	FPS, Mbps                                      int
@@ -31,6 +31,8 @@ type state struct {
 }
 type host struct {
 	link                             *link
+	lan                              bool
+	port                             int
 	mu                               sync.Mutex
 	opts                             options
 	ip                               net.IP
@@ -77,6 +79,13 @@ func (h *host) status() state {
 		h.rotate()
 	}
 	s := state{Code: h.code, Peer: h.peer, Phase: "Ready", URL: h.url, Problem: h.problem, Demo: h.opts.Demo, MouseTouch: h.opts.MouseTouch, FPS: h.opts.FPS, Mbps: h.opts.Mbps}
+	if h.lan {
+		s.LAN = true
+		if s.URL = h.lanURL(); s.URL == "" {
+			s.Code = ""
+			s.Problem = noLAN
+		}
+	}
 	if h.link != nil {
 		s.Remote = true
 		s.Online = h.link.connected
@@ -152,10 +161,14 @@ func (h *host) authorize(key, ip string) bool {
 	return now.Before(h.expiry) && equal(h.code, key)
 }
 
-func (h *host) connect(key, ip string, offer webrtc.SessionDescription) (webrtc.SessionDescription, string, error) {
+// reply lists what this host understands. Older receivers ignore the additions.
+func (h *host) reply(answer webrtc.SessionDescription, ticket string) map[string]any {
+	return map[string]any{"answer": answer, "ticket": ticket, "nativeTouch": !h.opts.MouseTouch, "nativeKeys": true, "diagnostics": h.opts.Diagnostics}
+}
+func (h *host) connect(key, ip string, local net.IP, offer webrtc.SessionDescription) (webrtc.SessionDescription, string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.connectLocked(key, ip, h.ip, offer)
+	return h.connectLocked(key, ip, local, offer)
 }
 func (h *host) connectLocked(key, ip string, local net.IP, offer webrtc.SessionDescription) (webrtc.SessionDescription, string, error) {
 	if h.stopping || !h.authorize(key, ip) || h.active != nil || offer.Type != webrtc.SDPTypeOffer {
@@ -167,7 +180,7 @@ func (h *host) connectLocked(key, ip string, local net.IP, offer webrtc.SessionD
 	if ip == "auto" {
 		subnet = attached()
 		if len(subnet) == 0 {
-			h.problem = "Wi-Fi または有線 LAN への接続を確認してください。"
+			h.problem = noLAN
 			return webrtc.SessionDescription{}, "", errors.New("no LAN interface")
 		}
 		se.SetIPFilter(func(a net.IP) bool {
@@ -220,6 +233,9 @@ func (h *host) connectLocked(key, ip string, local net.IP, offer webrtc.SessionD
 		if dc.Label() != "control-v1" || !c.control.CompareAndSwap(nil, dc) {
 			_ = dc.Close()
 			return
+		}
+		if !h.opts.Demo {
+			c.input.listen(func(m string) { _ = dc.SendText(m) })
 		}
 		dc.OnOpen(func() {
 			if ip == "auto" {
@@ -322,6 +338,13 @@ func (h *host) connectLocked(key, ip string, local net.IP, offer webrtc.SessionD
 	return *pc.LocalDescription(), h.ticket, nil
 }
 
+// explain shows the reason on the tablet, where the person is looking.
+func (c *connection) explain(problem string) {
+	if dc := c.control.Load(); dc != nil && dc.SendText("problem:"+problem) == nil {
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
 func (h *host) finish(c *connection) {
 	c.stop()
 	c.input.allow(false)
@@ -366,11 +389,13 @@ func (h *host) run(c *connection, track *webrtc.TrackLocalStaticRTP, opened <-ch
 			var e error
 			if l, e = acquire(); e != nil {
 				h.problem = e.Error()
-				if h.link != nil && h.link.peer == "auto" {
+				if h.lan || (h.link != nil && h.link.peer == "auto") {
 					h.problem = "仮想画面を使えません。Windows のディスプレイ設定で仮想画面だけを切断し、もう一度接続してください。"
 				}
+				problem := h.problem
 				c.quit.Store(true)
 				h.mu.Unlock()
+				c.explain(problem)
 				return
 			}
 		}
@@ -378,9 +403,7 @@ func (h *host) run(c *connection, track *webrtc.TrackLocalStaticRTP, opened <-ch
 	}
 	l := h.display
 	c.input.setScreen(l.screen)
-	if h.link != nil && h.link.rememberInput && !h.opts.Demo {
-		c.input.allow(true)
-	}
+	c.input.allow(h.link != nil && h.link.rememberInput && !h.opts.Demo)
 	o := h.opts
 	h.mu.Unlock()
 	go func() {
@@ -429,7 +452,9 @@ func (h *host) run(c *connection, track *webrtc.TrackLocalStaticRTP, opened <-ch
 		log.Printf("video stopped: %v", err)
 		c.quit.Store(true)
 		h.mu.Lock()
-		h.problem = "Capture stopped. Check FFmpeg and display mode."
+		h.problem = "映像の取り込みが止まりました。もう一度接続してください。続く場合は PC を再起動してください。"
+		problem := h.problem
 		h.mu.Unlock()
+		c.explain(problem)
 	}
 }

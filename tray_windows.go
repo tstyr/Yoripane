@@ -28,7 +28,7 @@ func startup(command string, enable bool) error {
 		return err
 	}
 	if old != "" && old != command {
-		return errors.New("another Yoripane installation owns this startup entry")
+		return errors.New("別の場所にある Yoripane が自動起動に登録されています。先にそちらの登録を解除してください。")
 	}
 	if enable {
 		return k.SetStringValue("Yoripane", command)
@@ -113,15 +113,15 @@ func tray(ctx context.Context, stop context.CancelFunc, url, command string, h *
 		item := func(id, flags uintptr, title string) {
 			winCall("AppendMenuW", m, flags, id, uintptr(unsafe.Pointer(wide(title))))
 		}
-		item(1, 0, "Open Yoripane")
-		item(2, 0, "Disconnect")
+		item(1, 0, "Yoripane を開く")
+		item(2, 0, "iPad を切断")
 		item(0, 0x800, "")
 		var check uintptr
 		if startsWithWindows(command) {
 			check = 8
 		}
-		item(3, check, "Start at sign-in")
-		item(4, 0, "Quit Yoripane")
+		item(3, check, "サインイン時に自動で待機")
+		item(4, 0, "Yoripane を終了")
 		var pt pixel
 		winCall("GetCursorPos", uintptr(unsafe.Pointer(&pt)))
 		winCall("SetForegroundWindow", hwnd)
@@ -185,7 +185,7 @@ func tray(ctx context.Context, stop context.CancelFunc, url, command string, h *
 		}
 	}
 	data.Size = uint32(unsafe.Sizeof(data))
-	tip, _ := windows.UTF16FromString("Yoripane · Open controls / right-click for options")
+	tip, _ := windows.UTF16FromString("Yoripane · クリックで開く / 右クリックでメニュー")
 	copy(data.Tip[:], tip)
 	// Explorer may still be starting at sign-in.
 	added := notify(0)
