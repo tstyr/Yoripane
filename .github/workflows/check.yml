@@ -1,0 +1,37 @@
+name: Windows checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: New-Item -ItemType Directory -Force scratch
+      - run: go mod verify
+      - run: go vet .
+      - run: go test -count=1 .
+      - run: if (gofmt -l (Get-ChildItem -File *.go).Name) { throw 'Run go fmt .' }
+      - run: go build -trimpath -o scratch/Yoripane.exe .
+      - run: ./scripts/notices.ps1
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 .
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm audit --audit-level=high
+      - run: node --check web/client.js
+      - run: node --check web/host.js
