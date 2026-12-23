@@ -22,7 +22,7 @@ Use PowerShell 7 to run `./scripts/display-check.ps1` during an active MTT sessi
 
 ## Native Windows touch
 
-A local Chrome test sent two simultaneous contacts through the WebRTC data channel. A registered Win32 test window on the virtual display received WM_TOUCH with two independent contact IDs, motion and lift events. A subsequent iPad session on Wi-Fi reached two simultaneous contacts in the Windows test panel. App-specific gesture behavior and ten-finger operation remain unverified. Run `./scripts/touch-panel.ps1` in PowerShell 7 during an active connection to see current positions, peak simultaneous contacts and distance. Only enable input for a test device you control. Disable input afterward. Apps decide how to interpret these events.
+A local Chrome test sent two simultaneous contacts through the WebRTC data channel. A registered Win32 test window on the virtual display received WM_TOUCH with two independent contact IDs, motion and lift events. A subsequent iPad session on Wi-Fi reached two simultaneous contacts in the Windows test panel. It received 1,532 WM_TOUCH messages, including stationary updates. This count measures input messages, not rendered frames. App-specific gesture behavior and ten-finger operation remain unverified. Run `./scripts/touch-panel.ps1` in PowerShell 7 during an active connection to see current positions, peak simultaneous contacts and distance. Only enable input for a test device you control. Disable input afterward. Apps decide how to interpret these events.
 
 ## Reproduction
 

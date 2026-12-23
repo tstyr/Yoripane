@@ -8,4 +8,3 @@ $libs = @('System.Windows.Forms','System.Drawing.Primitives','System.Drawing.Com
 if (Test-Path (Join-Path $PSHOME 'System.Private.Windows.Core.dll')) { $libs += 'System.Private.Windows.Core' }
 Add-Type -ReferencedAssemblies $libs -Path (Join-Path $PSScriptRoot 'TouchPanel.cs')
 [TouchPanel]::Open($targets[0].Split(' ')[0],$Seconds)
-
