@@ -50,8 +50,8 @@ try {
 } finally { Get-Process Yoripane -ErrorAction SilentlyContinue | Stop-Process -Force }
 & "$PSScriptRoot\..\scratch\Yoripane.exe" -list
 if ($Device) {
-  $env:PATH = "$app\tools\ffmpeg-9.1-essentials_build\bin;$env:PATH"
-  node scripts/device.mjs
+  $env:YORIPANE_DEVICE = (Resolve-Path scratch/Yoripane.exe).Path
+  go test -count=1 -v -run TestVirtualDisplayInput .
   Assert ($LASTEXITCODE -eq 0) 'touch and typing on the real virtual display'
 }
 Start-Sleep 1

@@ -37,11 +37,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@v8
         with:
           name: setup
@@ -58,7 +53,6 @@ jobs:
           path: |
             scratch/setup.log
             scratch/setup-*.png
-            scratch/device*.png
   desktop:
     runs-on: windows-latest
     timeout-minutes: 15
