@@ -1,0 +1,14 @@
+/scratch/
+/dist/
+*.exe
+*.log
+*.key
+*.pem
+*.pfx
+*.crt
+.env*
+node_modules/
+*.local
+*.zip
+*.prof
+*.cer
